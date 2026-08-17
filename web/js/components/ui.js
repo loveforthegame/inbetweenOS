@@ -93,8 +93,17 @@ export function wireSwitches(scope, onToggle) {
 
 // B9: real loading, empty and error states on every screen. A spinner that never
 // resolves is the thing this product is not allowed to do.
-export function loadingHTML(what) {
-  return `<div class="state-box" role="status"><span class="spin"></span> ${esc(what)}</div>`;
+//
+// It is also the thing you have to be able to SEE. This used to be one line of small
+// grey text with a 10px dot, so a CV that takes twenty seconds to write looked like a
+// button that had done nothing at all. Now: the work named in the present tense, a
+// moving bar, and a second line saying what is happening while you wait.
+export function loadingHTML(what, sub) {
+  return `<div class="state-box busy" role="status" aria-live="polite">
+    <div class="head"><span class="spin"></span> ${esc(what)}</div>
+    ${sub ? `<p>${esc(sub)}</p>` : ''}
+    <div class="bar"><i></i></div>
+  </div>`;
 }
 
 export function emptyHTML(title, body, actionLabel, actionId) {

@@ -4,6 +4,7 @@
 import { api } from '../api.js';
 import { LOGOS } from '../assets/logos.js';
 import { buildSwatches, paintAvatars } from '../components/avatar.js';
+import { clock, stageHTML, startHuntLive } from '../components/hunt_live.js';
 import { inkHeading, mountInk, unmountAllInk } from '../components/ink.js';
 import { rm } from '../components/motion.js';
 import { copyText, errorHTML, esc, loadingHTML, switchHTML, toast, wireSwitches } from '../components/ui.js';
@@ -772,31 +773,32 @@ async function obScan() {
   OB().innerHTML = `<div class="ob-frame"><div class="ob-step">5 of 5 · First hunt</div>
     ${inkHeading('Hunting…')}
     <p>One action: fetch everything, filter at the door, score what survives. Every exclusion is logged with a reason.</p>
+    ${live.length ? stageHTML() : ''}
     <div id="scan-rows">
-      ${live.map((b, i) => `<div class="scan-row">
+      ${live.map((b, i) => `<div class="scan-row" data-source="${esc(b.key)}">
         <span class="icons">${b.logos.map((l) => (LOGOS[l] ? `<img class="lg" src="${LOGOS[l]}" alt="">` : '')).join('')}</span>
         <div class="t">${esc(b.name)}<small>${esc(b.sub)}</small></div>
         <span class="st" id="st-${i}">queued</span>
       </div>`).join('')}
       ${live.length ? '' : '<p class="ob-note">Every source is switched off, so there is nothing to hunt. Go back and switch one on.</p>'}
     </div>
-    <p class="ob-note" id="scan-note">This takes a minute or two. It is reading real boards, right now, from your machine.</p>
+    <p class="ob-note" id="scan-note">Each board is ticked off above as it answers.</p>
     <div class="ob-nav"><button class="btn btn-ghost" id="ob-back">Back</button><span class="spacer"></span>
       <button class="btn btn-hero" id="ob-done" style="visibility:hidden">See the queue</button></div></div>`;
   mountInk('ob-ink-canvas');
   document.getElementById('ob-back').onclick = () => step(obGoal);
-  // queued, then scanning, then the real outcome. The middle beat is what tells the
-  // user the boards are being read right now rather than the page having stalled.
-  live.forEach((_, i) => setTimeout(() => {
-    const el = document.getElementById('st-' + i);
-    if (el && el.textContent.trim() === 'queued') el.innerHTML = '<span class="spin"></span> scanning';
-  }, 220 + i * 180));
+  // The rows are painted by the hunt's own progress, so "reading now" means that board
+  // is being read now. It used to be a timer that turned every row on after 220ms.
+  const stopLive = live.length ? startHuntLive() : () => {};
 
   let result;
   try {
     await api.post('/api/onboarding/seed-companies');
     result = await api.post('/api/hunt');
   } catch (err) {
+    stopLive();
+    const frame = document.getElementById('coffee');
+    if (frame) frame.remove();
     document.getElementById('scan-rows').innerHTML = errorHTML(err.message, 'scan-retry');
     const retry = document.getElementById('scan-retry');
     if (retry) retry.onclick = () => step(obScan);
@@ -810,6 +812,9 @@ async function obScan() {
       'The first hunt did not run. You can start it again from Today whenever you want.';
     return;
   }
+  stopLive();
+  const frame = document.getElementById('coffee');
+  if (frame) frame.remove();
 
   // Real per-source outcomes. A source that failed says so with what it said.
   const byKey = Object.fromEntries(result.sources.map((x) => [x.key, x]));
@@ -836,8 +841,12 @@ async function obScan() {
       el.classList.add('done');
     }
   });
+  const stoppedNote = result.stopped
+    ? ` It stopped early, ${result.stopped}, and kept everything it had by then.`
+    : '';
   document.getElementById('scan-note').textContent =
-    `${result.fetched} seen · ${result.duplicates} duplicates collapsed · ${result.kept} worth your time · ${result.filtered} filtered, every one with a reason.`;
+    `${result.fetched} seen · ${result.duplicates} duplicates collapsed · ${result.kept} worth your time · `
+    + `${result.filtered} filtered, every one with a reason. Took ${clock(result.seconds)}.${stoppedNote}`;
   const done = document.getElementById('ob-done');
   done.style.visibility = 'visible';
   done.onclick = () => finishOnboarding();

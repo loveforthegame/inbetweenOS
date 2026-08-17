@@ -346,3 +346,35 @@
 .r-hit .n{margin-left:auto;font-size:18px;font-weight:700;color:var(--teal)}
 .r-verdict{font-size:10.5px;opacity:.6}
 
+/* ================= THE HUNT, WHILE IT RUNS (hero-compose) =================
+   The coffee clip is the wait, so it is taped into the page like the welcome reel
+   rather than dropped in as a plain black box: same card material, same tape, same
+   ink border, graded warm so the footage sits on paper instead of on top of it. It
+   only appears once the file can actually play, and the words underneath work with
+   no video at all. */
+.coffee{position:relative;margin:14px 0 6px}
+.coffee .tape{position:absolute;width:52px;height:22px;background:rgba(255,217,61,.55);
+  border:1px solid rgba(26,26,26,.25);z-index:3;box-shadow:1px 1px 3px rgba(26,26,26,.2)}
+.coffee .tape.tl{top:-10px;left:22px;transform:rotate(-7deg)}
+.coffee .tape.tr{top:-9px;right:26px;transform:rotate(6deg)}
+.coffee .stage{position:relative;aspect-ratio:16/7;overflow:hidden;background:var(--paper);
+  border:var(--border);border-radius:var(--r-card);box-shadow:6px 8px 0 var(--ink)}
+.coffee video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;
+  transition:opacity .8s ease;filter:saturate(.94) contrast(1.02) sepia(.1)}
+.coffee.live video{opacity:1}
+/* Edge melt: the paper colour is pulled back over the outer edge of the frame so the
+   footage belongs to the page instead of floating on it. */
+.coffee .stage::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;
+  box-shadow:inset 0 0 34px 10px rgba(245,241,232,.55)}
+.coffee .over{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;
+  justify-content:flex-end;gap:6px;padding:16px 18px}
+.coffee .over b{font-size:14px;font-weight:700}
+.coffee .over small{font-size:10.5px;opacity:.72}
+.coffee.live .over{background:linear-gradient(to top,rgba(245,241,232,.94) 0%,rgba(245,241,232,.72) 42%,transparent 100%)}
+.coffee .clockbar{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:11.5px}
+.coffee .clock{font-weight:700;font-size:17px;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.coffee .phase{opacity:.7}
+.coffee .clockbar .btn{margin-left:auto}
+.scan-row .st .why{opacity:.6;font-size:10px}
+.scan-row.at-work{background:rgba(255,217,61,.16);border-radius:var(--r-row);padding-left:8px;padding-right:8px}
+

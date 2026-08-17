@@ -204,7 +204,10 @@ function screen(k) {
 async function buildCV() {
   const host = document.getElementById('scr-job');
   const panel = host.querySelector('.panel.card');
-  panel.innerHTML = loadingHTML('Writing from your chunks, then checking every line against them');
+  panel.innerHTML = loadingHTML(
+    'Writing your CV for this role',
+    'Every line comes from your own words, and each one is checked back against them before it reaches the page.',
+  );
   try {
     await api.post(`/api/jobs/${jobId}/resume`, { layout: 'mirror' });
   } catch (err) {
@@ -245,7 +248,20 @@ async function loadATS() {
     p.onclick = async () => {
       box.querySelectorAll('.pick').forEach((o) => o.setAttribute('aria-checked', 'false'));
       p.setAttribute('aria-checked', 'true');
-      await api.post(`/api/jobs/${jobId}/resume`, { layout: p.dataset.ats });
+      // Switching layout writes the whole CV again, which is a model call. It used to
+      // do that behind a page that did not move.
+      const panel = document.querySelector('#scr-job .panel.card');
+      if (panel) {
+        panel.innerHTML = loadingHTML(
+          'Writing it again in the other layout',
+          'Same facts, same checks. Only the shape of the page changes.',
+        );
+      }
+      try {
+        await api.post(`/api/jobs/${jobId}/resume`, { layout: p.dataset.ats });
+      } catch (err) {
+        toast(err.message);
+      }
       await renderJob(jobId);
     };
   });
@@ -255,6 +271,15 @@ async function makePDF() {
   const btn = document.getElementById('gen-pdf');
   btn.disabled = true;
   btn.textContent = 'Making the page…';
+  // Making the file, opening it again and reading every line back out takes real
+  // seconds. The button alone was too quiet for it.
+  const panel = document.querySelector('#scr-job .panel.card');
+  if (panel) {
+    panel.innerHTML = loadingHTML(
+      'Making your PDF',
+      'Then it opens the file again and checks every line survived the render.',
+    );
+  }
   try {
     const r = await api.post(`/api/jobs/${jobId}/resume/${kit.resume.id}/pdf`);
     toast(r.readback_ok === false ? 'Made, but the read-back found a problem.' : 'PDF made and read back.');
@@ -264,8 +289,10 @@ async function makePDF() {
     });
   } catch (err) {
     toast(err.message);
-    btn.disabled = false;
-    btn.textContent = 'Generate PDF';
+    // The panel is holding a loader, so the buttons come back by re-rendering it.
+    // Putting the label back on a button that is no longer on the page left the CV
+    // behind a spinner that never resolved.
+    await renderJob(jobId);
   }
 }
 

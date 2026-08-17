@@ -2,6 +2,7 @@
 // the morning digest, the due line, the sources card.
 import { api } from '../api.js';
 import { LOGOS } from '../assets/logos.js';
+import { stageHTML, startHuntLive } from '../components/hunt_live.js';
 import {
   animateCounts, emptyHTML, errorHTML, esc, loadingHTML, ringSVG, toast,
 } from '../components/ui.js';
@@ -177,17 +178,20 @@ function drawQueue(d) {
     const btn = document.getElementById('empty-hunt');
     if (btn) btn.onclick = runHunt;
     host.querySelectorAll('[data-unblock]').forEach((b) => (b.onclick = async () => {
-      b.disabled = true;
-      const was = b.textContent;
-      b.textContent = 'changing…';
+      const key = b.dataset.unblock;
+      // It re-runs the door over every job already stored, which is thousands of rows.
+      // A button that says "changing" and a page that sits still is not enough.
+      host.innerHTML = loadingHTML(
+        'Changing that filter',
+        'It is re-checking every job it already turned away. No new hunt is needed.',
+      );
       try {
-        const out = await api.post('/api/unblock', { key: b.dataset.unblock });
+        const out = await api.post('/api/unblock', { key });
         toast(`${out.changed}. ${out.counts.queue} in your queue now.`);
         await renderToday();
       } catch (err) {
-        b.disabled = false;
-        b.textContent = was;
         toast(err.message);
+        await renderToday();
       }
     }));
     return;
@@ -209,16 +213,28 @@ async function runHunt() {
   const btn = document.getElementById('hunt-now');
   const queue = document.getElementById('queue');
   if (btn) { btn.disabled = true; btn.textContent = 'Hunting…'; }
-  if (queue) queue.innerHTML = loadingHTML('Fetching every board you switched on');
+  // The same live view the first hunt uses: the coffee clip, a real clock, one row per
+  // source painted by the hunt itself, and a way to stop it.
+  if (queue) {
+    queue.innerHTML = stageHTML() + (data ? data.sources.filter((s) => s.enabled).map((s) => `
+      <div class="scan-row" data-source="${esc(s.key)}">
+        <span class="icons">${s.logos.map((l) => logoImg(l)).join('')}</span>
+        <div class="t">${esc(s.name.split(' · ')[0])}</div>
+        <span class="st">queued</span>
+      </div>`).join('') : '');
+  }
+  const stopLive = queue ? startHuntLive() : () => {};
   try {
     const result = await api.post('/api/hunt');
-    toast(`${result.fetched} seen · ${result.kept} kept · ${result.filtered} filtered with reasons`);
+    const stopped = result.stopped ? ` Stopped early, ${result.stopped}.` : '';
+    toast(`${result.fetched} seen · ${result.kept} kept · ${result.filtered} filtered with reasons.${stopped}`);
     await renderToday();
   } catch (err) {
     if (queue) queue.innerHTML = errorHTML(err.message, 'hunt-retry');
     const retry = document.getElementById('hunt-retry');
     if (retry) retry.onclick = runHunt;
   } finally {
+    stopLive();
     if (btn) { btn.disabled = false; btn.textContent = 'Hunt now'; }
   }
 }
