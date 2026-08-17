@@ -53,9 +53,16 @@ class TestEmptyDatabaseRendersEverything:
         assert body["hunted_ever"] is False
         assert body["digest"]["first_run"] is True
         assert body["counts"]["queue"] == 0
-        # Four source groups, each with a status, even before a hunt.
-        assert len(body["sources"]) == 4
+        # Every source group has a status before a hunt has run, so the panel never shows a
+        # blank row. Five of them since the keyless remote boards were added.
+        from app.services.settings_svc import SOURCE_GROUPS
+
+        assert len(body["sources"]) == len(SOURCE_GROUPS) == 5
         assert all(s["status"] == "never" for s in body["sources"])
+        # The one group that works on a fresh clone with nothing installed and nothing
+        # connected. If this stops defaulting on, a first hunt goes quiet again.
+        on_by_default = {s["key"] for s in body["sources"] if s["enabled"]}
+        assert "remote_boards" in on_by_default
 
     def test_settings_reports_the_brain_honestly(self, client):
         body = client.get("/api/settings").json()

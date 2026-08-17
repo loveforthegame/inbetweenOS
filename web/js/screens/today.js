@@ -142,20 +142,54 @@ function dueHTML(d) {
     <button class="btn" id="to-tracker">Review in tracker</button>`;
 }
 
+// An empty queue used to say "widen a chip" and leave you to guess which one. The reasons
+// were all stored: on a real first run, 38 product jobs were rejected only for being in
+// Bengaluru while the chip said Pune. Every number below is measured by re-running the same
+// door with one chip changed, so a button that promises 38 jobs delivers 38 jobs.
+function unblockHTML(items) {
+  if (!items || !items.length) return '';
+  return `<div class="state-box" style="margin-top:12px">
+    <b>One change gets jobs through</b>
+    <p>Each number is counted, not guessed. It re-checks the jobs it already turned away.</p>
+    ${items.map((s) => `<div class="rail-row">
+      <b>${esc(s.action)}</b>
+      <span>${s.jobs} job${s.jobs === 1 ? '' : 's'} get through</span>
+      <button data-unblock="${esc(s.key)}">do it</button>
+    </div>`).join('')}
+  </div>`;
+}
+
 function drawQueue(d) {
   const host = document.getElementById('queue');
   if (!d.queue.length) {
-    host.innerHTML = d.hunted_ever
+    const advice = unblockHTML(d.unblock);
+    host.innerHTML = (d.hunted_ever
       ? emptyHTML(
           'Nothing survived the door this time.',
-          `${d.counts.filtered} were filtered, and every one has its reason in the drawer below. Widen a chip or hunt again.`,
+          advice
+            ? `${d.counts.filtered} were filtered, and every one has its reason in the drawer below.`
+            : `${d.counts.filtered} were filtered, and every one has its reason in the drawer below. Widen a chip or hunt again.`,
           'Hunt again', 'empty-hunt')
       : emptyHTML(
           'No hunt has run yet.',
           'Press Hunt now and the queue fills from the boards you switched on. Nothing runs until you ask.',
-          'Hunt now', 'empty-hunt');
+          'Hunt now', 'empty-hunt')) + advice;
     const btn = document.getElementById('empty-hunt');
     if (btn) btn.onclick = runHunt;
+    host.querySelectorAll('[data-unblock]').forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      const was = b.textContent;
+      b.textContent = 'changing…';
+      try {
+        const out = await api.post('/api/unblock', { key: b.dataset.unblock });
+        toast(`${out.changed}. ${out.counts.queue} in your queue now.`);
+        await renderToday();
+      } catch (err) {
+        b.disabled = false;
+        b.textContent = was;
+        toast(err.message);
+      }
+    }));
     return;
   }
   host.innerHTML = d.queue.map(jobRow).join('');

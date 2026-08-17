@@ -155,20 +155,21 @@ An API key is not required. The app picks whichever credential exists:
 
 ## Optional extras
 
-Both are optional and both can be added later. Run these from inside the folder you cloned:
+**You do not need to run anything here.** The start scripts already install the aggregator
+boards, so Naukri, Indeed, Glassdoor and LinkedIn work from your first hunt.
+
+One thing is left out on purpose, because it is a 130MB download of machine learning
+libraries. Add it from inside the folder you cloned if you want search by meaning:
 
 ```
-pip install -e ".[embeddings]"     # search by meaning, runs locally, ~130MB once
-pip install -e ".[aggregators]"    # Naukri, Indeed, Glassdoor, LinkedIn via JobSpy
+pip install -e ".[embeddings]"
 ```
 
-If you have [uv](https://docs.astral.sh/uv/), `uv pip install -e ".[embeddings,aggregators]"`
-does both. You do not need uv. The run scripts use it when it is there and fall back to
-plain Python when it is not.
+Without it the app says search by meaning is off, rather than substituting keyword matching
+and calling it meaning.
 
-Search by meaning needs the first one. Without it, the app says so rather than substituting
-keyword matching and calling it meaning. Without the second, those four boards are off and
-the sources panel says they are off.
+The start scripts use [uv](https://docs.astral.sh/uv/) when it is installed and fall back to
+plain `python -m venv` and pip when it is not. You never need to install uv yourself.
 
 ### Why local is an advantage here, not a limitation
 
@@ -199,7 +200,21 @@ an abstract syntax tree. The environment variables `INBETWEEN_GMAIL_USER` and
 `INBETWEEN_GMAIL_APP_PASSWORD` still work and still win over what is saved, for anyone
 who would rather not store it.
 
-## Y Combinator, hiring now
+## Sources that work with no setup at all
+
+Three public boards, on by default, needing no key, no account and nothing installed:
+**RemoteOK**, **Himalayas** and **WeWorkRemotely**. A fresh clone returns about 220 real
+jobs from them on its first hunt.
+
+All three are remote roles, so how open each one is to somebody in India matters and is not
+guessed. Himalayas says which countries may hold the job and WeWorkRemotely says the region,
+and both go in as the job's location so the same door judges them as everything else.
+
+Arbeitnow is deliberately not included. Its feed is the German market, in German, so every
+row would be rejected at the door, and a source that rejects everything looks on screen like
+a source that works.
+
+## Y Combinator and Hacker News, hiring now
 
 Optional, off by default. YC publishes which of its companies say they are hiring, but not
 what the jobs are, and their own job site refuses anything that is not a browser. So this
@@ -210,10 +225,24 @@ The list is one request, cached for a day in your own folder. Ten new companies 
 for a board each hunt, in parallel, and the run says how many are still unchecked. A company
 with no readable board is remembered so its probe is never spent twice.
 
+The other half of this source is the monthly **"Ask HN: Who is hiring?"** thread, about 200
+startup jobs posted by the companies themselves. It needs no board discovered, so it works
+on the very first hunt while the Y Combinator half is still finding its first board.
+
 Worth knowing: mid-size Indian startups mostly do not use the American hiring software this
 can read, so most of what this source finds is US or remote. Indian companies are still
-checked first. Nothing is excluded on location here, because every job still faces the same
-door as everything else.
+checked first, five of them in every batch of ten. Nothing is excluded on location here,
+because every job still faces the same door as everything else.
+
+## When nothing gets through
+
+A hunt can return zero, and when it does the app names the one chip in the way and how many
+jobs it is hiding: "Add Bengaluru and 21 more jobs get through." One button applies it and
+the queue refills without a second hunt.
+
+The number is measured, not counted. It re-runs the same filter with that one chip changed,
+because counting rejection reasons said 38 where the truth was 21: some of those also fail
+on years once the city is allowed. A button that promises 21 delivers 21.
 
 ## Development
 

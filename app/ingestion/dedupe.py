@@ -79,6 +79,11 @@ SOURCE_RANK = {
     "greenhouse": 10, "lever": 10, "ashby": 10, "smartrecruiters": 10,
     "workable": 9, "recruitee": 9, "workday": 9,
     "naukri": 5, "linkedin": 4, "indeed": 4, "glassdoor": 3,
+    # A public remote board is not the company's own board, so it loses to one, and it
+    # beats a scraped aggregator because its link is a real posting page.
+    "remoteok": 6, "himalayas": 6, "weworkremotely": 6,
+    # A forum post is a person typing, so it loses every tie. Its link still works.
+    "hn": 2,
     "zip_recruiter": 3, "google": 2, "gmail": 1,
 }
 

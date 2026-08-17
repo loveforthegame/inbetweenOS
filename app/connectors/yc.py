@@ -139,6 +139,33 @@ def candidates(companies: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def batch(pool: list[dict[str, Any]], size: int) -> list[dict[str, Any]]:
+    """One hunt's worth, mixed so the source is useful on the day it is switched on.
+
+    Taking the top `size` in tier order sounds right and shipped a source that found
+    nothing. Measured on the real feed: the ten highest ranked are Indian, and Razorpay,
+    Cashfree, Drip Capital and the rest run their own careers pages rather than any of the
+    six systems discovery can read. So the first hunt returned zero boards, and it only
+    started working around the sixth, once it reached the American companies that do.
+
+    Nobody hunts six times before deciding a feature is broken. Half the batch comes from
+    India first, and the rest from wherever the biggest teams are, so a first hunt finds
+    something and the Indian companies still get tried first.
+    """
+    if size <= 0 or not pool:
+        return []
+    home = [c for c in pool if tier(c) == 0]
+    rest = [c for c in pool if tier(c) != 0]
+    half = size // 2
+    picked = home[:half] + rest[: size - half]
+    # A short side does not waste its slots. With no Indian companies left, the whole
+    # batch comes from the rest, and the other way round.
+    if len(picked) < size:
+        seen = {id(c) for c in picked}
+        picked += [c for c in pool if id(c) not in seen][: size - len(picked)]
+    return picked[:size]
+
+
 def read_probed() -> dict[str, str]:
     """Companies already probed and found to have no readable board.
 

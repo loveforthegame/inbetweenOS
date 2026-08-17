@@ -54,6 +54,10 @@ class GmailKeyIn(BaseModel):
     password: str
 
 
+class UnblockIn(BaseModel):
+    key: str
+
+
 class DailyIn(BaseModel):
     enabled: bool
     hour: int | None = None

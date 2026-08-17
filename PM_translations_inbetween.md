@@ -144,3 +144,9 @@
 - **Why only GitHub's own actions** , a robot in your repo can be handed code by a stranger opening a pull request. Every extra piece of somebody else's tooling in there is another thing you are trusting. Ours uses GitHub's own two pieces and pip, nothing more.
 - **The package index** , where `pip install something` gets things from. The name `inbetween` there belongs to someone else, which is why this is `inbetween-os`, and why there is no one line install until it is actually published.
 - **Region pack** , the future plan for working outside India: one file holding the cities, the money, and the job boards for a country, so the app can hold several instead of having India spelled into five different files.
+- **The unblock card** , when nothing gets through, the app names the one chip in the way and how many jobs it is hiding. Each number is checked by re-running the filter with that one thing changed, so the button cannot over-promise.
+- **Why it re-runs instead of counting** , a job rejected for its city might also be too senior. Counting rejections says 38, re-running says 21. Only the second one is a promise you can keep.
+- **No second hunt needed** , changing a chip already re-checks every job you have stored, so the queue fills again in the same click.
+- **Keyless boards** , RemoteOK, Himalayas and WeWorkRemotely. No account, no key, nothing to install, so they work in a fresh copy on the first hunt. On by default for that reason.
+- **A salary of zero** , some boards write "no salary given" as the number zero. The app treats it as unknown, because believing it would hide the job for paying too little.
+- **Who is hiring** , a thread on Hacker News each month where startups post their own openings. 200 real jobs, no company board to hunt for, which is why it works on the first try where the Y Combinator half needs a few goes.

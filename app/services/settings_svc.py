@@ -15,7 +15,8 @@ from app.config import get_settings
 from app.db.models import IngestionRun, RunSchedule, SourceToggle
 from app.services import audit
 
-# The four source groups the demo shows, in the order it shows them.
+# The source groups, in the order the screens show them. Four came from the demo; the
+# keyless remote boards were added because a fresh clone hunted almost nothing without them.
 SOURCE_GROUPS: list[dict[str, Any]] = [
     {
         "key": "jobspy",
@@ -35,6 +36,16 @@ SOURCE_GROUPS: list[dict[str, Any]] = [
         "default": True,
     },
     {
+        # On by default, and the only source group that is on with nothing installed and
+        # nothing connected. A fresh clone used to hunt the company boards alone, because
+        # the aggregators need an optional package and Gmail needs a password.
+        "key": "remote_boards",
+        "name": "RemoteOK · Himalayas · WeWorkRemotely",
+        "sub": "remote roles · no key, no account, nothing to install",
+        "logos": [],
+        "default": True,
+    },
+    {
         "key": "gmail",
         "name": "Gmail job alerts",
         "sub": "reads your own alert emails · read only, it can never send from your account",
@@ -44,10 +55,11 @@ SOURCE_GROUPS: list[dict[str, Any]] = [
     {
         "key": "startup_feeds",
         # It used to say "Funded-company + YC feeds" while re-querying the seed companies
-        # already covered by the ats source. It now reads YC's own hiring list and finds
-        # each company's public board, so the name is what it does.
-        "name": "Y Combinator, hiring now",
-        "sub": "startups on their own boards · the list grows each hunt",
+        # already covered by the ats source. It now reads YC's own hiring list, finds each
+        # company's public board, and reads the monthly Who is hiring thread, which is the
+        # half that works on the first hunt because it needs no board discovered.
+        "name": "Y Combinator · Hacker News",
+        "sub": "startups hiring now · the monthly Who is hiring thread, and their own boards",
         "logos": ["ycombinator"],
         "default": False,
     },

@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.connectors import gmail as gmail_conn
-from app.connectors import jobspy_src, yc
+from app.connectors import hn, jobspy_src, remote_boards, yc
 from app.connectors.base import RawJob, SourceUnavailable
 from app.db.models import Company, IngestionRun, Job, JobRequirement, PipelineRun, utcnow
 from app.ingestion import cities, dedupe, discover, enrich, flags, relevance, role_family, seniority
@@ -313,6 +313,22 @@ def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -
             r.error = str(exc)[:400]
         r.finished_at = utcnow()
 
+    if toggles.get("remote_boards"):
+        r = start_run("remote_boards")
+        try:
+            got, errors = remote_boards.fetch()
+            collected.extend(got)
+            r.fetched = len(got)
+            r.status = "ok" if got else "empty"
+            if errors:
+                # Two of three answering is not three answering, and the row names which.
+                r.status = "partial" if got else "failed"
+                r.error = "; ".join(errors[:3])
+        except Exception as exc:
+            r.status = "failed"
+            r.error = f"{exc.__class__.__name__}: {exc}"[:400]
+        r.finished_at = utcnow()
+
     # --- tier 2, allowed to fail visibly
     if toggles.get("jobspy"):
         r = start_run("jobspy")
@@ -370,7 +386,9 @@ def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -
                 if got:
                     r.status = "partial"
                 r.error = "; ".join(errors[:3])
-            elif not boards:
+            elif not boards and not got:
+                # Only when nothing arrived at all. Hacker News can carry this source on its
+                # own while the YC half is still finding its first board.
                 r.status = "empty"
                 r.error = "no YC company with a public board found yet, it grows each hunt"
         except SourceUnavailable as exc:
@@ -461,7 +479,7 @@ def _grow_yc_list(db: Session, user_id: str) -> tuple[int, int, str, list[str]]:
     # Probed in parallel. A miss costs the full eighteen requests, and ten misses in a row
     # took two minutes when this ran one at a time. The session is not thread safe, so the
     # pool only probes and every row is written back here on this thread.
-    batch = todo[:YC_PROBES_PER_HUNT]
+    batch = yc.batch(todo, YC_PROBES_PER_HUNT)
     results: list[tuple[dict, Any]] = []
     with cf.ThreadPoolExecutor(max_workers=BOARD_WORKERS) as ex:
         futures = {ex.submit(discover.discover, c["name"]): c for c in batch}
@@ -495,7 +513,7 @@ def _grow_yc_list(db: Session, user_id: str) -> tuple[int, int, str, list[str]]:
         added += 1
     if added:
         db.flush()
-    return added, max(0, len(todo) - YC_PROBES_PER_HUNT), origin, errors
+    return added, max(0, len(todo) - len(batch)), origin, errors
 
 
 def _fetch_startup_feeds(db: Session, user_id: str) -> tuple[list[RawJob], int, list[str]]:
@@ -505,7 +523,23 @@ def _fetch_startup_feeds(db: Session, user_id: str) -> tuple[list[RawJob], int, 
     are the same free keyless JSON as everything else, and the link on a company's own
     board is the one that still works next week.
     """
-    added, skipped, origin, errors = _grow_yc_list(db, user_id)
+    # Hacker News first, because it needs no board discovered and so this source returns
+    # something on the day it is switched on. The YC half only starts paying off once it has
+    # found boards, which takes a few hunts.
+    jobs: list[RawJob] = []
+    errors: list[str] = []
+    try:
+        got = hn.fetch()
+        for j in got:
+            j.raw["source_group"] = "startup_feeds"
+        jobs.extend(got)
+    except SourceUnavailable as exc:
+        errors.append(f"Hacker News: {exc}")
+    except Exception as exc:  # one feed must not end the hunt
+        errors.append(f"Hacker News: {exc.__class__.__name__}")
+
+    added, skipped, origin, yc_errors = _grow_yc_list(db, user_id)
+    errors.extend(yc_errors)
     # A cache read is the normal healthy state and saying so every hunt is noise. Only the
     # fallback, where the feed refused and yesterday's list was used, is worth a word.
     if "did not answer" in origin:
@@ -521,7 +555,6 @@ def _fetch_startup_feeds(db: Session, user_id: str) -> tuple[list[RawJob], int, 
         )
         if c.ats_kind and c.ats_token
     ]
-    jobs: list[RawJob] = []
     with cf.ThreadPoolExecutor(max_workers=BOARD_WORKERS) as ex:
         futures = {
             ex.submit(discover.fetcher_for(c.ats_kind).fetch, c.ats_token, c.name): c
@@ -610,6 +643,8 @@ SOURCE_GROUP = {
     "naukri": "jobspy", "indeed": "jobspy", "glassdoor": "jobspy", "linkedin": "jobspy",
     "zip_recruiter": "jobspy", "google": "jobspy",
     "gmail": "gmail",
+    "remoteok": "remote_boards", "himalayas": "remote_boards", "weworkremotely": "remote_boards",
+    "hn": "startup_feeds",
 }
 
 

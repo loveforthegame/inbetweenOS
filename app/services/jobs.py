@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Application, Company, Job, Match, PipelineRun, Resume, utcnow
 from app.scoring import explain
 from app.services import applications as app_svc
-from app.services import preferences, profile as profile_svc, settings_svc, ways_in
+from app.services import preferences, profile as profile_svc, settings_svc, unblock, ways_in
 
 
 def _age_days(when: dt.datetime | None) -> int | None:
@@ -126,6 +126,13 @@ def today(db: Session, user_id: str) -> dict[str, Any]:
         "sources": settings_svc.source_status(db, user_id),
         "last_hunt": last_run.started_at.isoformat() if last_run else None,
         "hunted_ever": last_run is not None,
+        # Only when the queue is empty and something was actually rejected. A hunt that
+        # worked does not need advice, and computing this costs a pass over the rejects.
+        "unblock": (
+            unblock.suggestions(db, user_id, prof.experience_band or "")
+            if not queue and filtered
+            else []
+        ),
     }
 
 

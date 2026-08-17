@@ -3,8 +3,8 @@
 **Read this first.** It is the current state of the build. Where it disagrees with any
 other document, this one wins.
 
-Last updated: 2026-08-17, after v1.3.0: Gmail connectable, the YC feed made real,
-and the repo opened up properly.
+Last updated: 2026-08-17, after v1.4.0: an empty queue now names the chip blocking it,
+and three keyless boards plus Hacker News mean a fresh clone finds jobs with no setup.
 
 ---
 
@@ -16,13 +16,14 @@ defects, all fixed. v1.2.0 then rebuilt the score, widened the hunt, capped CV c
 gave a first run a real way to connect Claude. Round 3 QA walked the whole flow again from
 an empty database, found 7 more defects, and all 7 are fixed and tested. v1.3.0 then made
 Gmail connectable from the screen, turned the YC toggle into a real feed, and opened the
-repo up: licence, contributing, security, and CI on two platforms.
+repo up: licence, contributing, security, and CI on two platforms. v1.4.0 then fixed the
+first run that returned zero results, and gave a fresh clone sources that need no setup.
 
 | | |
 |---|---|
 | Repo | `github.com/loveforthegame/inbetweenOS`, branch `main`, public |
-| Latest tag | `v1.2.0`, with v1.3.0 ready to tag |
-| Tests | 410 pass, 1 skipped, about 60 seconds |
+| Latest tag | `v1.3.0`, with v1.4.0 ready to tag |
+| Tests | 492 pass, 1 skipped, about 65 seconds |
 | Checks | `build_guards`, `js_modules`, `logo_integrity` all pass, every guard proven by breaking it |
 | Runs at | `http://127.0.0.1:8765` |
 | Data lives in | `~/.inbetween` (delete the folder for a true first run) |
@@ -42,7 +43,8 @@ Every release is tagged on `main`. `git tag -n9` reads the whole story, and
 | `v1.0.2` | `662bd3e` | The logo and favicon applied. Round 1 QA recorded: 2 blockers, 8 high, 8 medium, nothing fixed yet. |
 | `v1.1.0` | `95832de` | Every round 1 defect fixed. Two blockers (CV parse returned nothing, the hunt killed the server), the scoring inversion that ranked vague ads first, four data accuracy bugs (pay read from marketing copy, false startup badges, every PM filed as a lead, missing posted dates), a compiler that dropped four of six criteria, a verifier that rejected true facts, and a source panel that could not go amber. 281 tests. |
 | `v1.2.0` | `db5af06` | Four asks plus round 3 QA. CV uploads capped at 10 chunks. LinkedIn actually searched, every city chip queried, phrases built from the user's own titles, the fetch window matched to the freshness chip, unreadable titles read from the ad, non-rupee pay left unclaimed. The fit score rebuilt: role and level 25, skills 25 with alias and meaning matching, similarity 20 against the best three chunks, kind of company 15, preferences 15, keywords deleted, with a six case calibration fixture asserting good at 70+ and a 25 point gap. A first run is asked to connect Claude, with a real hello call, two install paths and a key it tests before keeping. 343 tests. |
-| `v1.3.0` | `HEAD` | Gmail connectable from the screen: address and app password in Settings and first run, signed in for real before saving, rolled back if refused, spaces stripped, and a count of readable alerts instead of a green light. Its parser fixed in the same pass: `href` attributes read so HTML only alerts keep their links, Indeed's `/rc/clk` and `/pagead/clk` and Glassdoor's `jobListing.htm` accepted, listing pages rejected. The YC toggle became a real feed: YC's public hiring list, cached a day, then board discovery per company, 1674 real jobs measured and zero overlap with `ats`, on a new `Company.via` boundary. Open sourced properly: LICENSE, NOTICE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, issue and PR templates, and CI on two platforms and two Pythons. README says India only, above the fold. 410 tests. |
+| `v1.3.0` | `4c5a1eb` | Gmail connectable from the screen: address and app password in Settings and first run, signed in for real before saving, rolled back if refused, spaces stripped, and a count of readable alerts instead of a green light. Its parser fixed in the same pass: `href` attributes read so HTML only alerts keep their links, Indeed's `/rc/clk` and `/pagead/clk` and Glassdoor's `jobListing.htm` accepted, listing pages rejected. The YC toggle became a real feed: YC's public hiring list, cached a day, then board discovery per company, 1674 real jobs measured and zero overlap with `ats`, on a new `Company.via` boundary. Open sourced properly: LICENSE, NOTICE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, issue and PR templates, and CI on two platforms and two Pythons. README says India only, above the fold. 410 tests. |
+| `v1.4.0` | `HEAD` | The fix for a real first run that returned zero. It found 184 product jobs and the door dropped every one, 38 purely for being in Bengaluru while the chip said Pune. An empty queue now names the chip in the way and how many jobs it hides, measured by re-running the same door with one chip changed rather than by counting reason text, with a button that applies it and refills the queue without a second hunt. The start scripts install the aggregator extra, so a clone no longer ships with four boards dark. The YC probe batch is mixed five India and five largest, because ten Indian companies in a row have no readable board and the source found nothing until the sixth hunt. Three keyless boards added, RemoteOK, Himalayas and WeWorkRemotely, on by default: 220 real jobs on a fresh clone with nothing installed. Hacker News "Who is hiring" added to the startup source, 200 more, and it needs no board discovered so that toggle now works on hunt one. 492 tests. |
 
 Versioning: the third number is docs and cosmetics, the second is behaviour a user would
 notice, the first is reserved for Alfred and anything that changes the data contract.
@@ -65,9 +67,10 @@ python checks/logo_integrity.py
 
 All four pass or the change is not done. This is a project rule, see `CLAUDE.md`.
 
-Optional extras are already installed in `.venv` on this machine:
-`uv pip install -e ".[embeddings,aggregators]"`. Without them, semantic search and the
-Naukri/Indeed/Glassdoor sources are off and the app says so.
+The run scripts install `aggregators` themselves, so Naukri, Indeed, Glassdoor and
+LinkedIn work out of the box. `embeddings` stays opt in because it pulls torch:
+`uv pip install -e ".[embeddings]"`. Without it semantic search is off and the app says so.
+The suite and CI both pass with neither extra installed.
 
 ## 3. What the product does
 
@@ -165,6 +168,25 @@ A fresh session should not have to rediscover these. Every one cost real time.
   rows on the calling thread, because the session is not thread safe.
 - **Saying the cache was used is noise.** Cached is the normal healthy state. Only the
   fallback, where the feed refused and yesterday's copy was used, is worth telling anyone.
+- **A feature can be right and useless at the same time.** The door stored 3364 correct
+  reasons and the screen said "widen a chip". It knew 38 product jobs were blocked by one
+  city. If a screen can show zero results, it has to name the cheapest way out.
+- **Do not count reason text, re-run the door.** Counting rows whose reason mentions a city
+  said 38; re-running the filter with that city allowed said 21, because some also fail on
+  years once the city passes. Prose is written for people and changes with the copy.
+- **India first is not always first.** Ten Indian YC companies in a row run their own careers
+  pages, so a tier-ordered batch found no boards until the sixth hunt. Batches are mixed.
+- **A salary of zero is a blank.** RemoteOK sends `salary_min: 0` for every job with no pay
+  stated. Believed, it hides the job for paying too little.
+- **A board's "remote" is not "remote from here".** Himalayas sends
+  `locationRestrictions: ["United States"]`. That belongs in the job's location so the door
+  judges it, not thrown away and called remote.
+- **An RSS date is RFC822.** `parse_dt` does not read "Mon, 17 Aug 2026 13:08:42 +0000", so
+  every WeWorkRemotely job arrived with no date and the freshness chip could not judge it.
+  Use `email.utils.parsedate_to_datetime`.
+- **A test you have never seen fail is a guess.** Breaking the Hacker News header split left
+  its test passing, because the role happened to sit in a field the fallback still found.
+  Break the guard before trusting it, and if it survives, the test is watching the wrong thing.
 - **Saving a field is not the same as applying it.** Typing "fintech" into Rather not
   stored the answer and left every score untouched, because only the chips called
   `rescore_needed`. Anything that feeds a stored decision has to trigger the recompute.

@@ -5,8 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user, db_session
-from app.schemas import ChipIn, ChipsIn, CompileIn
-from app.services import hunt, jobs as svc, preferences, scoring_svc
+from app.schemas import ChipIn, ChipsIn, CompileIn, UnblockIn
+from app.services import hunt, jobs as svc, preferences, scoring_svc, unblock
 
 router = APIRouter(prefix="/api", tags=["today"])
 
@@ -55,6 +55,20 @@ def remove_chip(chip_id: int, db: Session = Depends(db_session), user: str = Dep
         raise HTTPException(status_code=404, detail="That chip is already gone.")
     scoring_svc.rescore_needed(db, user)
     return {"removed": chip_id}
+
+
+@router.post("/unblock")
+def apply_unblock(body: UnblockIn, db: Session = Depends(db_session), user: str = Depends(current_user)):
+    """Make the one chip change the empty queue offered.
+
+    No hunt is needed. Changing a chip re-runs the door over every job already stored, so
+    the ones this admits are back in the queue by the time this returns.
+    """
+    try:
+        changed = unblock.apply(db, user, body.key)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {"changed": changed, **svc.today(db, user)}
 
 
 @router.post("/hunt")

@@ -18,6 +18,15 @@ from app.ingestion import discover
 from app.services import hunt
 
 
+@pytest.fixture(autouse=True)
+def _no_hacker_news(monkeypatch):
+    """The startup source reads Hacker News as well as YC, and no test here may reach the
+    network. Without this, every `_fetch_startup_feeds` test quietly fetched a live thread."""
+    from app.connectors import hn
+
+    monkeypatch.setattr(hn, "fetch", lambda *a, **kw: [])
+
+
 def _co(name, *, team=100, where="Bengaluru, KA, India", hiring=True, status="Active", slug=None):
     return {
         "name": name, "slug": slug or name.lower(), "isHiring": hiring, "status": status,
@@ -123,6 +132,44 @@ class TestWhichCompaniesAreWorthProbing:
 
     def test_missing_fields_do_not_crash_it(self):
         assert yc.candidates([{"isHiring": True}]) == []
+
+
+class TestOneHuntsBatch:
+    """Taking the top ten in tier order shipped a source that found nothing on the day it
+    was switched on. Measured on the real feed: the ten highest ranked are Indian, and
+    Razorpay, Cashfree and Drip Capital all run their own careers pages rather than any of
+    the six systems discovery can read. It only started working around the sixth hunt."""
+
+    INDIA = [_co(f"IN{i}", team=500 - i, where="Bengaluru, KA, India") for i in range(8)]
+    BIG = [_co(f"US{i}", team=9000 - i * 100, where="San Francisco, CA, USA") for i in range(8)]
+
+    def test_a_batch_is_half_india_and_half_the_biggest(self):
+        pool = yc.candidates([*self.BIG, *self.INDIA])
+        names = [c["name"] for c in yc.batch(pool, 10)]
+        assert sum(1 for n in names if n.startswith("IN")) == 5
+        assert sum(1 for n in names if n.startswith("US")) == 5
+
+    def test_india_still_comes_first_inside_the_batch(self):
+        pool = yc.candidates([*self.BIG, *self.INDIA])
+        names = [c["name"] for c in yc.batch(pool, 10)]
+        assert names[0].startswith("IN")
+        assert names[:5] == ["IN0", "IN1", "IN2", "IN3", "IN4"]
+
+    def test_a_short_side_does_not_waste_its_slots(self):
+        """With one Indian company on the list, the other nine slots still get used."""
+        pool = yc.candidates([*self.BIG, self.INDIA[0]])
+        assert len(yc.batch(pool, 10)) == 9
+        pool = yc.candidates(self.INDIA)
+        assert len(yc.batch(pool, 10)) == 8
+
+    def test_no_company_is_probed_twice_in_one_batch(self):
+        pool = yc.candidates([*self.BIG, *self.INDIA])
+        names = [c["name"] for c in yc.batch(pool, 12)]
+        assert len(names) == len(set(names))
+
+    def test_an_empty_pool_and_a_zero_size_are_both_fine(self):
+        assert yc.batch([], 10) == []
+        assert yc.batch(yc.candidates(self.INDIA), 0) == []
 
 
 class TestRememberingAMiss:

@@ -21,6 +21,16 @@ Two functions are ported from it and rewritten in Python:
 Each file repeats this notice in its own header, so the attribution survives someone
 copying one file out.
 
+Two more modules were written after reading its approach, rather than copied from it:
+
+  app/connectors/hn.py             the "Ask HN: Who is hiring?" thread, after
+                                   providers/hackernews.mjs
+  app/connectors/remote_boards.py  RemoteOK, Himalayas and WeWorkRemotely, which it also
+                                   carries providers for
+
+Both were reimplemented in Python against each source's own public feed. MIT would have
+allowed copying them outright; the credit is here because the approach came from there.
+
 --------------------------------------------------------------------------------
 Y Combinator company directory
 https://github.com/yc-oss/api
