@@ -9,6 +9,7 @@ India-based residential IPs, which is exactly what the user's own laptop already
 from __future__ import annotations
 
 import datetime as dt
+import logging
 
 from app.connectors.base import RawJob, SourceUnavailable
 from app.ingestion import cities
@@ -44,15 +45,99 @@ _scrape = None
 ASKED_SITES: set[str] = set()
 ANSWERED_SITES: set[str] = set()
 
+# A board that refuses does it on every query. Naukri answered "captcha required" on
+# query one and was asked nine more times in the same hunt, which is nine round trips
+# spent proving a thing already known. Two refusals and it is left alone until the next
+# hunt, because one bad answer can be a blip and two in a row is a policy.
+STRIKES_BEFORE_DROP = 2
+DROPPED_SITES: set[str] = set()
+REFUSALS: dict[str, str] = {}
+_STRIKES: dict[str, int] = {}
+
+# jobspy names its loggers "JobSpy:Naukri" with a colon, so they share no parent that
+# could be quietened in one line. Each one is handled by name instead.
+LOG_SITES = {
+    "naukri": "naukri", "indeed": "indeed", "glassdoor": "glassdoor",
+    "linkedin": "linkedin", "ziprecruiter": "zip_recruiter", "google": "google",
+}
+
+
+class _Capture(logging.Handler):
+    """Take jobspy's own error lines instead of letting them reach the terminal.
+
+    It logs a red ERROR for Naukri's captcha demand and Glassdoor's 403 on every single
+    query. Both are expected on a home machine, both are already reported in amber, and
+    a user watching the terminal reads red text as a broken app. The same records are
+    the only machine readable answer to "which board refused", so they are kept.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if record.levelno < logging.ERROR:
+            return
+        site = LOG_SITES.get(record.name.split(":")[-1].strip().lower())
+        if not site:
+            return
+        try:
+            message = record.getMessage()
+        except Exception:
+            message = str(record.msg)
+        REFUSALS.setdefault(site, message[:300])
+        _STRIKES[site] = _STRIKES.get(site, 0) + 1
+        if _STRIKES[site] >= STRIKES_BEFORE_DROP:
+            DROPPED_SITES.add(site)
+
+
+_capture = _Capture()
+
+
+def hush() -> int:
+    """Move every jobspy logger onto the capture handler. Returns how many were found.
+
+    `create_logger` only adds its console handler when a logger has none, so leaving
+    ours attached is what keeps it quiet on the next call.
+    """
+    found = 0
+    for name in list(logging.root.manager.loggerDict):
+        if not name.startswith("JobSpy:"):
+            continue
+        logger = logging.getLogger(name)
+        logger.handlers = [h for h in logger.handlers if isinstance(h, _Capture)]
+        if _capture not in logger.handlers:
+            logger.addHandler(_capture)
+        logger.propagate = False
+        found += 1
+    return found
+
 
 def reset_run() -> None:
     """Called once at the start of a hunt."""
     ASKED_SITES.clear()
     ANSWERED_SITES.clear()
+    DROPPED_SITES.clear()
+    REFUSALS.clear()
+    _STRIKES.clear()
+    hush()
 
 
 def silent_sites() -> list[str]:
     return sorted(ASKED_SITES - ANSWERED_SITES)
+
+
+def why(site: str) -> str:
+    """What a board said, in words a person reads. The raw line is a stack trace with a
+    status code in it."""
+    raw = (REFUSALS.get(site) or "").lower()
+    if not raw:
+        return "it did not answer"
+    if "captcha" in raw or "recaptcha" in raw or "406" in raw:
+        return "it asked for a captcha"
+    if "403" in raw or "forbidden" in raw or "blocked" in raw:
+        return "it refused this machine"
+    if "429" in raw or "rate" in raw:
+        return "it asked us to slow down"
+    if "timeout" in raw or "timed out" in raw:
+        return "it ran out of time"
+    return "it did not answer"
 
 
 def _scraper():
@@ -122,6 +207,11 @@ def fetch(
 
     use = [s for s in (sites or DEFAULT_SITES) if s in SITES] or DEFAULT_SITES
     ASKED_SITES.update(use)
+    # A board that already refused twice this hunt stays asked, so the status still names
+    # it, and stays unqueried, so the rest of the hunt is not spent on it.
+    use = [s for s in use if s not in DROPPED_SITES]
+    if not use:
+        return []
     try:
         df = scrape_jobs(
             site_name=use,

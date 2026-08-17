@@ -12,6 +12,7 @@ import concurrent.futures as cf
 import datetime as dt
 import logging
 import re
+import time
 from typing import Any, Callable
 
 from sqlalchemy import func, select
@@ -22,7 +23,9 @@ from app.connectors import hn, jobspy_src, remote_boards, yc
 from app.connectors.base import RawJob, SourceUnavailable
 from app.db.models import Company, IngestionRun, Job, JobRequirement, PipelineRun, utcnow
 from app.ingestion import cities, dedupe, discover, enrich, flags, relevance, role_family, seniority
-from app.services import audit, preferences, profile as profile_svc, scoring_svc, settings_svc
+from app.services import (
+    audit, hunt_run, preferences, profile as profile_svc, scoring_svc, settings_svc,
+)
 
 log = logging.getLogger(__name__)
 
@@ -252,25 +255,95 @@ def _query_plan(criteria: dict[str, Any], titles: list[str] | None = None) -> tu
     return pairs[:MAX_QUERIES], max(0, len(pairs) - MAX_QUERIES)
 
 
-def _fetch_jobspy(
-    criteria: dict[str, Any], titles: list[str] | None = None
-) -> tuple[list[RawJob], int]:
-    jobspy_src.reset_run()
-    hours = _fetch_hours(criteria)
-    remote = bool(criteria.get("remote"))
-    plan, skipped = _query_plan(criteria, titles)
-    out: list[RawJob] = []
-    for term, location in plan:
-        out.extend(
-            jobspy_src.fetch(
+# ponytail: three searches in flight. Every search already asks four boards in parallel
+# inside jobspy, so this multiplies the request rate each board sees by three. The ceiling
+# is LinkedIn's rate limiting, not the machine, which is why it is three and not ten. If a
+# hunt starts losing LinkedIn, this number comes down with it.
+JOBSPY_WORKERS = 3
+# One retry, and only for a search that threw. jobspy swallows a single board's refusal
+# itself, so a throw here is the whole call failing, which a blip can cause.
+QUERY_RETRIES = 1
+RETRY_PAUSE = 2.0
+
+
+def _one_query(
+    term: str, location: str, hours: int, remote: bool, run: hunt_run.Run
+) -> list[RawJob]:
+    attempt = 0
+    while True:
+        try:
+            return jobspy_src.fetch(
                 term,
                 location=location,
                 results_wanted=JOBSPY_RESULTS,
                 hours_old=hours,
                 is_remote=remote,
             )
-        )
-    return out, skipped
+        except SourceUnavailable:
+            # Not installed is not a blip, and neither is a hunt that has run out of
+            # time. Both go straight back.
+            attempt += 1
+            if (
+                attempt > QUERY_RETRIES
+                or not jobspy_src.available()
+                or run.stopped()
+                or run.left() < 30
+            ):
+                raise
+            time.sleep(RETRY_PAUSE)
+
+
+def _fetch_jobspy(
+    criteria: dict[str, Any], titles: list[str] | None = None, run: hunt_run.Run | None = None
+) -> tuple[list[RawJob], int, int, list[str]]:
+    """Every search in the plan, three at a time, stopping on the clock or on cancel.
+
+    Returns the jobs, how many searches the cap cut, how many never ran, and anything
+    that went wrong. One at a time was the whole four minute hunt.
+    """
+    run = run or hunt_run.Run()
+    jobspy_src.reset_run()
+    hours = _fetch_hours(criteria)
+    remote = bool(criteria.get("remote"))
+    plan, skipped = _query_plan(criteria, titles)
+    out: list[RawJob] = []
+    errors: list[str] = []
+    finished = 0
+
+    ex = cf.ThreadPoolExecutor(max_workers=JOBSPY_WORKERS)
+    futures = {
+        ex.submit(_one_query, term, location, hours, remote, run): (term, location)
+        for term, location in plan
+    }
+    pending = set(futures)
+    try:
+        while pending:
+            if run.stopped():
+                break
+            done, pending = cf.wait(pending, timeout=1.0, return_when=cf.FIRST_COMPLETED)
+            for fut in done:
+                term, location = futures[fut]
+                finished += 1
+                try:
+                    out.extend(fut.result())
+                except SourceUnavailable as exc:
+                    errors.append(f"{term} in {location}: {exc}")
+                except Exception as exc:  # one bad search must not end the hunt
+                    errors.append(f"{term} in {location}: {exc.__class__.__name__}")
+            run.source(
+                "jobspy", "scanning", searches_done=finished, searches=len(plan),
+                fetched=len(out),
+            )
+    finally:
+        # ponytail: a search already in flight cannot be interrupted, so it is left to
+        # finish into nothing rather than blocking the hunt. Ceiling: the process holds
+        # up to three orphan threads for their last request. Upgrade path is a jobspy
+        # that takes a cancel token, which it does not have.
+        ex.shutdown(wait=False, cancel_futures=True)
+
+    if errors:
+        log.info("%d aggregator searches did not answer", len(errors))
+    return out, skipped, len(plan) - finished, errors
 
 
 SOURCE_FETCHERS: dict[str, Callable[..., Any]] = {}
@@ -279,7 +352,31 @@ SOURCE_FETCHERS: dict[str, Callable[..., Any]] = {}
 # --------------------------------------------------------------------------- the run
 
 
-def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -> dict[str, Any]:
+def run(
+    db: Session,
+    user_id: str,
+    *,
+    kind: str = "hunt",
+    actor: str = "user",
+    budget: float | None = None,
+) -> dict[str, Any]:
+    """One hunt, on a clock. The clock and the stop switch are made here so that a hunt
+    which throws still ends, rather than leaving the progress endpoint saying it runs."""
+    live = hunt_run.start(hunt_run.BUDGET_SECONDS if budget is None else budget)
+    try:
+        return _run(db, user_id, live, kind=kind, actor=actor)
+    finally:
+        live.finished = True
+
+
+def _run(
+    db: Session,
+    user_id: str,
+    live: hunt_run.Run,
+    *,
+    kind: str = "hunt",
+    actor: str = "user",
+) -> dict[str, Any]:
     started = utcnow()
     pipeline = PipelineRun(user_id=user_id, kind=kind, started_at=started)
     db.add(pipeline)
@@ -292,90 +389,144 @@ def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -
 
     collected: list[RawJob] = []
     per_source: list[IngestionRun] = []
+    live.phase = "fetching"
+    for key, on in toggles.items():
+        if on:
+            live.source(key, "queued")
 
     def start_run(source: str) -> IngestionRun:
         r = IngestionRun(user_id=user_id, pipeline_run_id=pipeline.id, source=source, started_at=utcnow())
         db.add(r)
         db.flush()
         per_source.append(r)
+        live.source(source, "scanning")
         return r
+
+    def skip_source(source: str, reason: str) -> IngestionRun:
+        """A source the hunt never reached. It gets its own row rather than no row,
+        because a missing row reads as a source that found nothing."""
+        r = start_run(source)
+        r.status = "stopped"
+        r.error = f"not started, {reason}"
+        r.finished_at = utcnow()
+        live.source(source, "stopped", note=reason, fetched=0)
+        return r
+
+    def done(source: str, r: IngestionRun) -> None:
+        r.finished_at = utcnow()
+        live.source(source, "done", status=r.status, fetched=r.fetched or 0, note=r.error or "")
 
     # --- tier 1, the free keyless backbone
     if toggles.get("ats"):
-        r = start_run("ats")
-        try:
-            got, board_count, errors = _fetch_ats(db, user_id)
-            collected.extend(got)
-            r.fetched = len(got)
-            r.status = "ok" if got else "empty"
-            if errors:
-                r.error = f"{len(errors)} of {board_count} boards did not answer: " + "; ".join(errors[:3])
-        except Exception as exc:
-            r.status = "failed"
-            r.error = str(exc)[:400]
-        r.finished_at = utcnow()
+        stop = live.stop_reason()
+        if stop:
+            skip_source("ats", stop)
+        else:
+            r = start_run("ats")
+            try:
+                got, board_count, errors = _fetch_ats(db, user_id)
+                collected.extend(got)
+                r.fetched = len(got)
+                r.status = "ok" if got else "empty"
+                if errors:
+                    r.error = f"{len(errors)} of {board_count} boards did not answer: " + "; ".join(errors[:3])
+            except Exception as exc:
+                r.status = "failed"
+                r.error = str(exc)[:400]
+            done("ats", r)
 
     if toggles.get("remote_boards"):
-        r = start_run("remote_boards")
-        try:
-            got, errors = remote_boards.fetch()
-            collected.extend(got)
-            r.fetched = len(got)
-            r.status = "ok" if got else "empty"
-            if errors:
-                # Two of three answering is not three answering, and the row names which.
-                r.status = "partial" if got else "failed"
-                r.error = "; ".join(errors[:3])
-        except Exception as exc:
-            r.status = "failed"
-            r.error = f"{exc.__class__.__name__}: {exc}"[:400]
-        r.finished_at = utcnow()
+        stop = live.stop_reason()
+        if stop:
+            skip_source("remote_boards", stop)
+        else:
+            r = start_run("remote_boards")
+            try:
+                got, errors = remote_boards.fetch()
+                collected.extend(got)
+                r.fetched = len(got)
+                r.status = "ok" if got else "empty"
+                if errors:
+                    # Two of three answering is not three answering, and the row names which.
+                    r.status = "partial" if got else "failed"
+                    r.error = "; ".join(errors[:3])
+            except Exception as exc:
+                r.status = "failed"
+                r.error = f"{exc.__class__.__name__}: {exc}"[:400]
+            done("remote_boards", r)
 
     # --- tier 2, allowed to fail visibly
     if toggles.get("jobspy"):
-        r = start_run("jobspy")
-        try:
-            got, skipped = _fetch_jobspy(criteria, _own_titles(db, user_id))
-            collected.extend(got)
-            r.fetched = len(got)
-            r.status = "ok" if got else "empty"
-            notes = []
-            silent = jobspy_src.silent_sites()
-            if silent:
-                # Partly working is not working. Naming the boards that refused is the
-                # difference between a source panel and decoration.
-                r.status = "partial" if got else "failed"
-                notes.append(f"no answer from {', '.join(silent)}")
-            if skipped:
-                # A capped search is not a finished search, and it must not read like one.
-                r.status = "partial" if r.status == "ok" else r.status
-                notes.append(f"{skipped} more search{'es' if skipped > 1 else ''} not run, the cap is {MAX_QUERIES}")
-            if notes:
-                r.error = ". ".join(notes)
-        except SourceUnavailable as exc:
-            r.status = "failed"
-            r.error = str(exc)[:400]
-        except Exception as exc:
-            r.status = "failed"
-            r.error = f"{exc.__class__.__name__}: {exc}"[:400]
-        r.finished_at = utcnow()
+        stop = live.stop_reason()
+        if stop:
+            skip_source("jobspy", stop)
+        else:
+            r = start_run("jobspy")
+            try:
+                got, capped, not_run, query_errors = _fetch_jobspy(
+                    criteria, _own_titles(db, user_id), live
+                )
+                collected.extend(got)
+                r.fetched = len(got)
+                r.status = "ok" if got else "empty"
+                notes = []
+                silent = jobspy_src.silent_sites()
+                if silent:
+                    # Partly working is not working. Naming the boards that refused is the
+                    # difference between a source panel and decoration.
+                    r.status = "partial" if got else "failed"
+                    notes.append(
+                        "no answer from "
+                        + ", ".join(f"{s} ({jobspy_src.why(s)})" for s in silent)
+                    )
+                if jobspy_src.DROPPED_SITES:
+                    # Asked twice, refused twice, left alone. Said out loud, because a
+                    # board we stopped asking is a board this hunt did not really search.
+                    notes.append(
+                        "stopped asking " + ", ".join(sorted(jobspy_src.DROPPED_SITES))
+                        + " after two refusals"
+                    )
+                if capped:
+                    # A capped search is not a finished search, and it must not read like one.
+                    r.status = "partial" if r.status == "ok" else r.status
+                    notes.append(f"{capped} more search{'es' if capped > 1 else ''} not run, the cap is {MAX_QUERIES}")
+                if not_run:
+                    r.status = "partial" if r.status == "ok" else r.status
+                    notes.append(f"{not_run} searches stopped before they finished")
+                if query_errors:
+                    notes.append(f"{len(query_errors)} searches did not answer")
+                if notes:
+                    r.error = ". ".join(notes)
+            except SourceUnavailable as exc:
+                r.status = "failed"
+                r.error = str(exc)[:400]
+            except Exception as exc:
+                r.status = "failed"
+                r.error = f"{exc.__class__.__name__}: {exc}"[:400]
+            done("jobspy", r)
 
     if toggles.get("gmail"):
-        r = start_run("gmail")
-        try:
-            got = gmail_conn.fetch()
-            collected.extend(got)
-            r.fetched = len(got)
-            r.status = "ok" if got else "empty"
-        except SourceUnavailable as exc:
-            r.status = "failed"
-            r.error = str(exc)[:400]
-        except Exception as exc:
-            r.status = "failed"
-            r.error = f"{exc.__class__.__name__}: {exc}"[:400]
-        r.finished_at = utcnow()
+        stop = live.stop_reason()
+        if stop:
+            skip_source("gmail", stop)
+        else:
+            r = start_run("gmail")
+            try:
+                got = gmail_conn.fetch()
+                collected.extend(got)
+                r.fetched = len(got)
+                r.status = "ok" if got else "empty"
+            except SourceUnavailable as exc:
+                r.status = "failed"
+                r.error = str(exc)[:400]
+            except Exception as exc:
+                r.status = "failed"
+                r.error = f"{exc.__class__.__name__}: {exc}"[:400]
+            done("gmail", r)
 
-    if toggles.get("startup_feeds"):
+    if toggles.get("startup_feeds") and live.stop_reason():
+        skip_source("startup_feeds", live.stop_reason() or "")
+    elif toggles.get("startup_feeds"):
         r = start_run("startup_feeds")
         try:
             got, boards, errors = _fetch_startup_feeds(db, user_id)
@@ -399,14 +550,16 @@ def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -
         except Exception as exc:  # one source must never end the hunt
             r.status = "failed"
             r.error = f"{exc.__class__.__name__}: {exc}"[:400]
-        r.finished_at = utcnow()
+        done("startup_feeds", r)
 
     # --- one collapse across every source, then the door
+    live.phase = "reading"
     survivors, dupes = dedupe.collapse(collected)
-    _fill_missing_descriptions(survivors, criteria)
+    _fill_missing_descriptions(survivors, criteria, live)
+    live.phase = "filtering"
     runs_by_group = {r.source: r.id for r in per_source}
     kept, filtered, per_group = _store(
-        db, user_id, survivors, criteria, prof.experience_band or "", runs_by_group
+        db, user_id, survivors, criteria, prof.experience_band or "", runs_by_group, live
     )
 
     # The sources card prints "N kept". Those numbers are written here, from the door's
@@ -423,6 +576,7 @@ def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -
             # Everything it found collapsed into another source's row.
             r.error = r.error or "everything it found was already covered by another source"
 
+    live.phase = "scoring"
     scored = scoring_svc.score_all(db, user_id)
 
     pipeline.finished_at = utcnow()
@@ -431,6 +585,10 @@ def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -
     pipeline.kept = kept
     pipeline.filtered = filtered
     pipeline.detail = f"{len(collected)} fetched · {dupes} duplicates · {kept} kept · {filtered} filtered"
+    # A hunt that stopped early is not a hunt that finished. It says which of the two it
+    # was, on the row, so tomorrow's reader is not guessing.
+    if live.stopped_reason:
+        pipeline.detail += f" · stopped early, {live.stopped_reason}"
     db.flush()
 
     sched = settings_svc.get_schedule(db, user_id)
@@ -438,9 +596,14 @@ def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -
 
     audit.record(
         db, user_id, "hunt.run", actor=actor, subject=f"pipeline:{pipeline.id}",
-        detail={"fetched": len(collected), "kept": kept, "filtered": filtered, "duplicates": dupes},
+        detail={
+            "fetched": len(collected), "kept": kept, "filtered": filtered, "duplicates": dupes,
+            "seconds": round(live.elapsed(), 1), "stopped": live.stopped_reason,
+        },
     )
 
+    live.phase = "done"
+    live.finished = True
     return {
         "pipeline_run_id": pipeline.id,
         "fetched": len(collected),
@@ -448,6 +611,8 @@ def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -
         "kept": kept,
         "filtered": filtered,
         "scored": scored,
+        "seconds": round(live.elapsed(), 1),
+        "stopped": live.stopped_reason,
         "sources": settings_svc.source_status(db, user_id),
     }
 
@@ -591,14 +756,22 @@ DETAIL_LIMIT = 120  # ponytail: one request each, for titles that could plausibl
 # Upgrade path is a background backfill on first open of the job kit, not a bigger number.
 
 
-def _fill_missing_descriptions(jobs: list[RawJob], criteria: dict[str, Any]) -> int:
+def _fill_missing_descriptions(
+    jobs: list[RawJob], criteria: dict[str, Any], run: hunt_run.Run | None = None
+) -> int:
     from app.connectors import smartrecruiters
 
+    run = run or hunt_run.Run()
     wanted = criteria.get("families") or []
     fetched = 0
     skipped = 0
     for job in jobs:
         if job.source != smartrecruiters.KEY or job.description.strip():
+            continue
+        if run.stopped():
+            # 120 requests at up to 20 seconds each is 40 minutes in the worst case. The
+            # clock ends it, and the count below says how many ads are missing.
+            skipped += 1
             continue
         # Only for titles that could survive the door. Fetching an ad we are about to
         # reject on its title is a request spent on nothing.
@@ -657,12 +830,14 @@ def _store(
     criteria: dict[str, Any],
     experience_band: str,
     runs_by_group: dict[str, int] | None = None,
+    run: hunt_run.Run | None = None,
 ) -> tuple[int, int, dict[str, dict[str, int]]]:
     """The door. Every job is stored. Some are stored filtered, with a reason.
 
     Returns (kept, filtered, per_group) so the sources card can print real numbers.
     """
     runs_by_group = runs_by_group or {}
+    run = run or hunt_run.Run()
     reposts = _repost_counts(db, user_id)
     companies = {c.slug: c for c in db.scalars(select(Company).where(Company.user_id == user_id))}
     kept = filtered = 0
@@ -689,7 +864,9 @@ def _store(
 
         if verdict.keep:
             n = reposts.get((dedupe.norm_company(raw.company_name), dedupe.norm_title(raw.title)), 0)
-            check_link = link_checks < LINK_CHECK_LIMIT
+            # 25 HEAD requests at 8 seconds each is another three minutes on a bad line,
+            # so the clock ends this too. Storing the job is not skipped, only the check.
+            check_link = link_checks < LINK_CHECK_LIMIT and not run.stopped()
             found = flags.all_flags(raw, repost_count=n, check_link=check_link)
             if check_link:
                 link_checks += 1

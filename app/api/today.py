@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import current_user, db_session
 from app.schemas import ChipIn, ChipsIn, CompileIn, UnblockIn
-from app.services import hunt, jobs as svc, preferences, scoring_svc, unblock
+from app.services import hunt, hunt_run, jobs as svc, preferences, scoring_svc, unblock
 
 router = APIRouter(prefix="/api", tags=["today"])
 
@@ -74,3 +74,23 @@ def apply_unblock(body: UnblockIn, db: Session = Depends(db_session), user: str 
 @router.post("/hunt")
 def run_hunt(db: Session = Depends(db_session), user: str = Depends(current_user)):
     return hunt.run(db, user)
+
+
+@router.get("/hunt/progress")
+def hunt_progress():
+    """What the hunt is doing right now, read while it runs.
+
+    The hunt itself holds this open on another thread. Everything here was written by
+    the code that finished the thing it describes, so a row saying a board answered
+    means that board answered.
+    """
+    live = hunt_run.current()
+    if live is None:
+        return {"running": False, "elapsed": 0, "sources": [], "phase": "idle"}
+    return live.snapshot()
+
+
+@router.post("/hunt/cancel")
+def cancel_hunt():
+    """Stop at the next checkpoint and keep everything already found."""
+    return {"stopping": hunt_run.cancel_current()}
