@@ -18,6 +18,8 @@ def read(db: Session = Depends(db_session), user: str = Depends(current_user)):
     return {
         **svc.as_dict(p),
         "chunk_count": svc.count_chunks(db, user),
+        # Read from their CV, offered as a suggestion. Never saved behind their back.
+        "domains_read": svc.domains_read(db, user),
         "resume": svc.template_dict(db, user, template),
         "search_available": embeddings.available(),
         "search_note": embeddings.unavailable_reason(),

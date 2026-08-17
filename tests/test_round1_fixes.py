@@ -150,27 +150,32 @@ class TestScoringDoesNotRewardAVagueAd:
         return total, {f["key"]: f for f in payload["factors"]}
 
     def test_an_empty_requirement_list_is_unavailable_not_perfect(self):
+        """v1.2 folded required and preferred into one `skills` factor. The rule they
+        were guarding is the same: nothing to check is not full marks."""
         _, f = self.factors([], [])
-        assert f["required"]["available"] is False
-        assert f["required"]["points"] == 0
-        assert f["preferred"]["available"] is False
+        assert f["skills"]["available"] is False
+        assert f["skills"]["points"] == 0
 
     def test_a_vague_ad_cannot_outscore_a_matching_one(self):
         vague, _ = self.factors([], [])
         matching, _ = self.factors(["activation", "retention"], ["conversion"])
         assert matching > vague
 
-    def test_keyword_overlap_is_not_measured_against_the_whole_ad(self):
-        """The old direction asked how many of the ad's 40 words were in a 3 sentence
-        knowledge base, so everyone scored near zero however well they fit."""
-        total, f = formula.score(
-            job={"title": "Product Manager", "description": " ".join(f"word{i}" for i in range(60))},
-            required=[], preferred=[],
-            kb_text="product manager activation retention conversion funnel cohort",
+    def test_a_long_vague_ad_scores_below_a_short_matching_one(self):
+        """Was `test_keyword_overlap_is_not_measured_against_the_whole_ad`, which guarded
+        a factor v1.2 deleted. The defect it was written for was an ad's sheer word count
+        moving the score, so that is what this asserts instead."""
+        kb = "product manager activation retention conversion funnel cohort"
+        wordy, _ = formula.score(
+            job={"title": "Product Manager", "description": " ".join(f"word{i}" for i in range(600))},
+            required=[], preferred=[], kb_text=kb, criteria={}, similarity=0.5,
+        )
+        short, _ = formula.score(
+            job={"title": "Product Manager", "description": "Own activation and retention."},
+            required=["activation", "retention"], preferred=[], kb_text=kb,
             criteria={}, similarity=0.5,
         )
-        kw = {x["key"]: x for x in f["factors"]}["keywords"]
-        assert "in common with the ad" in kw["note"]
+        assert short > wordy
 
 
 class TestPreferenceFitAsksOneQuestionAboutWhere:

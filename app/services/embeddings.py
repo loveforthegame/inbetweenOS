@@ -183,24 +183,42 @@ def embed_job(db: Session, job: Job) -> bool:
     return True
 
 
-def profile_vector(db: Session, user_id: str) -> list[float] | None:
-    """The mean of the user's own chunk vectors. That is what "profile similarity"
-    means here: how close this job sits to the facts you actually have."""
+def chunk_vectors(db: Session, user_id: str) -> list[tuple[str, list[float]]]:
+    """Every chunk the user has, with its title, so a score can say WHICH of their own
+    facts a job is close to rather than only how close."""
     rows = list(db.scalars(select(KbChunk).where(KbChunk.user_id == user_id)))
-    vecs = [unpack(c.embedding) for c in rows if c.embedding]
-    if not vecs:
-        return None
-    dim = len(vecs[0])
-    out = [0.0] * dim
-    for v in vecs:
-        if len(v) != dim:
-            continue
-        for i, x in enumerate(v):
-            out[i] += x
-    return [x / len(vecs) for x in out]
+    return [(c.title, unpack(c.embedding)) for c in rows if c.embedding]
+
+
+TOP_K = 3
+
+
+def top_similarity(
+    vectors: list[tuple[str, list[float]]], job_vec: list[float], k: int = TOP_K
+) -> tuple[float | None, list[str]]:
+    """How close this job sits to the facts you actually have, measured against your best
+    few rather than your average.
+
+    The average of every chunk was the old measure, and it punished having a full
+    knowledge base: three chunks matching a job perfectly were diluted by twelve about
+    something else, so a strong match and a weak one landed within a few points of each
+    other. Three is the count because a person's fit for a role usually lives in one job
+    plus a project or two, and one alone rewards a lucky chunk.
+    """
+    if not vectors or not job_vec:
+        return (None, [])
+    scored = sorted(
+        ((cosine(job_vec, v), title) for title, v in vectors), key=lambda t: -t[0]
+    )[:k]
+    if not scored:
+        return (None, [])
+    return (sum(s for s, _ in scored) / len(scored), [title for _, title in scored])
 
 
 def reset_for_tests() -> None:
     global _model, _load_error
     _model = None
     _load_error = None
+    from app.scoring import skills
+
+    skills.clear_cache()

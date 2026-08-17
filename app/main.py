@@ -47,6 +47,7 @@ async def lifespan(app: FastAPI):
     s.ensure_dirs()
     run_migrations()
     _warm_imports()
+    _rescore_stale(s.user_id)
     _arm_schedule(s.user_id)
     yield
     from app.services import scheduler
@@ -67,6 +68,34 @@ def _warm_imports() -> None:
         jobspy_src.preload()
     except Exception:
         log.exception("aggregator preload failed, the hunt will report it as a source error")
+
+
+def _rescore_stale(user_id: str) -> None:
+    """Scores written by an older formula are recomputed once, here.
+
+    They cannot be left alone: the factors on those rows measure things the current
+    formula does not, so a queue would rank v1 scores against v2 ones. And they cannot be
+    recomputed on a page, because the whole point of storing them is that the ring on
+    Today and the table on the job kit read the same row.
+    """
+    from sqlalchemy import select
+
+    from app.db.models import Match
+    from app.db.session import session_scope
+    from app.scoring import formula
+    from app.services import scoring_svc
+
+    try:
+        with session_scope() as db:
+            rows = list(db.scalars(select(Match).where(Match.user_id == user_id)))
+            if not rows:
+                return
+            if all((m.factors or {}).get("version") == formula.VERSION for m in rows):
+                return
+            n = scoring_svc.score_all(db, user_id)
+            log.info("rescored %s jobs against the v%s formula", n, formula.VERSION)
+    except Exception:
+        log.exception("could not rescore old matches, the queue may mix two formulas")
 
 
 def _arm_schedule(user_id: str) -> None:

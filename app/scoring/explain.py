@@ -7,13 +7,6 @@ from __future__ import annotations
 
 from typing import Any
 
-# Words that overlap between any CV and any job ad. Naming them as the reason a role
-# suits you tells the reader nothing and makes the match look accidental.
-_THIN_WORDS = frozenset(
-    """first time user users app apps thing things people place places month months
-    stage stages level levels scale focus based across driving drive owning owns
-    partner partners global local senior junior teams company companies""".split()
-)
 
 
 def available(factors: dict[str, Any]) -> list[dict[str, Any]]:
@@ -41,17 +34,20 @@ def here_because(factors: dict[str, Any], job: dict[str, Any]) -> str:
     parts: list[str] = []
     by_key = {f["key"]: f for f in (factors or {}).get("factors", [])}
 
-    req = by_key.get("required")
-    if req and req.get("evidence"):
-        parts.append(", ".join(req["evidence"][:3]) + " match your chunks")
+    sk = by_key.get("skills")
+    if sk and sk.get("evidence"):
+        parts.append(", ".join(sk["evidence"][:3]) + " match your chunks")
 
-    kw = by_key.get("keywords")
-    if kw and len(parts) < 2:
-        # Only words worth naming. Citing "time" and "user" as the reason a job suits
-        # you reads as the app grasping, and those two were the actual evidence shown.
-        words = [w for w in (kw.get("evidence") or []) if len(w) > 4 and w not in _THIN_WORDS]
-        if words:
-            parts.append(", ".join(words[:3]) + " in the ad and in your knowledge base")
+    role = by_key.get("role")
+    if role and role.get("available") and len(parts) < 2:
+        # The role line only earns its place when the role actually fits. "product role,
+        # and yours is design" is a reason the job is here for nobody.
+        if role.get("weight") and role["points"] >= role["weight"] * 0.6:
+            parts.append(role["note"].split(".")[0].strip().lower())
+
+    dom = by_key.get("domain")
+    if dom and dom.get("evidence") and len(parts) < 3:
+        parts.append(", ".join(dom["evidence"][:2]) + ", like the places you have worked")
 
     prefs = by_key.get("preferences")
     if prefs and prefs.get("evidence") and prefs["evidence"] != ["no preference chips set"]:

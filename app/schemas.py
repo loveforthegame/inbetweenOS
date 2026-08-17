@@ -12,6 +12,8 @@ class ProfilePatch(BaseModel):
     college: str | None = None
     experience_band: str | None = None
     role_families: list[str] | None = None
+    domains: list[str] | None = None
+    domains_avoid: list[str] | None = None
     avatar: dict[str, Any] | None = None
 
 

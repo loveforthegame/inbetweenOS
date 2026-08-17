@@ -11,6 +11,37 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+# Import the aggregator package before anything can import torch. At conftest module
+# level, not in a fixture, because pytest collects every test module before it runs a
+# single fixture and that is early enough to lose the race.
+#
+# `app.main._warm_imports` does the same at startup for the running app, on the main
+# thread, because the import chain does not survive being run later (build log, section
+# 5). The suite had been getting that order by luck, from whichever early test built a
+# TestClient. The moment a test module touched the embedding model while collecting, torch
+# went first and the process aborted with 0x80000003 inside tls_client: no traceback, no
+# failing test name, and a different victim each run because the tests are shuffled.
+try:
+    from app.connectors import jobspy_src as _jobspy_src
+
+    _jobspy_src.preload()
+except Exception:  # the optional package is simply not installed
+    pass
+
+
+@pytest.fixture(scope="session")
+def needs_embeddings():
+    """Skip unless the local model is installed.
+
+    A fixture rather than `skipif(not embeddings.available())`, because a decorator is
+    evaluated while collecting, which is exactly when torch must not be loaded.
+    """
+    from app.services import embeddings
+
+    if not embeddings.available():
+        pytest.skip("the local embedding model is not installed")
+
+
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     d = tmp_path / "home"

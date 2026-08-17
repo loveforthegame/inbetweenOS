@@ -27,27 +27,56 @@ def get_or_create(db: Session, user_id: str) -> CandidateProfile:
 
 
 def as_dict(p: CandidateProfile) -> dict[str, Any]:
+    from app.ingestion import domains as domains_mod
+
     return {
         "name": p.name or "",
         "email": p.email or "",
         "college": p.college or "",
         "experience_band": p.experience_band or "",
         "role_families": list(p.role_families or []),
+        "domains": list(p.domains or []),
+        "domains_avoid": list(p.domains_avoid or []),
+        # The same lists in words a person would use. Typed back in, they parse to the
+        # same keys, so the screen never has to know what a key looks like.
+        "domains_text": domains_mod.labels(list(p.domains or [])),
+        "domains_avoid_text": domains_mod.labels(list(p.domains_avoid or [])),
         "avatar": dict(p.avatar or DEFAULT_AVATAR),
         "onboarded": p.onboarded_at is not None,
     }
 
 
-EDITABLE = ("name", "email", "college", "experience_band", "role_families", "avatar")
+def domains_read(db: Session, user_id: str) -> list[str]:
+    """The kinds of company read out of their own work chunks. Shown as a suggestion, not
+    saved: what they type wins over what we read."""
+    from app.ingestion import domains as domains_mod
+
+    text = " ".join(
+        f"{c.title} {c.body}" for c in list_chunks(db, user_id) if c.kind == "work"
+    )
+    return domains_mod.read(text)
+
+
+EDITABLE = (
+    "name", "email", "college", "experience_band", "role_families",
+    "domains", "domains_avoid", "avatar",
+)
 
 
 def update(db: Session, user_id: str, patch: dict[str, Any]) -> CandidateProfile:
+    from app.ingestion import domains as domains_mod
+
     p = get_or_create(db, user_id)
     changed = {}
     for field in EDITABLE:
         if field in patch and patch[field] is not None:
-            setattr(p, field, patch[field])
-            changed[field] = patch[field]
+            value = patch[field]
+            if field in ("domains", "domains_avoid"):
+                # Whatever they typed, stored as the same keys the job side reads. Both
+                # sides of the comparison have to speak one vocabulary.
+                value = domains_mod.parse_list(" · ".join(str(v) for v in value))
+            setattr(p, field, value)
+            changed[field] = value
     if changed:
         db.flush()
         audit.record(db, user_id, "profile.update", subject="profile", detail=changed)

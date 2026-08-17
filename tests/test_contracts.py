@@ -24,6 +24,10 @@ def make_job(db, user, **kw):
         dedupe_key=kw.pop("key", "c1"),
         location="Bengaluru, hybrid",
         description="We need payments, UPI and product strategy. Postgres a plus.",
+        role_family="product",
+        seniority="mid",
+        years_min=3,
+        years_max=5,
     )
     base.update(kw)
     job = Job(**base)
@@ -34,6 +38,9 @@ def make_job(db, user, **kw):
 
 @pytest.fixture
 def seeded(db, user):
+    # A band and a family, so the role factor is actually computed here. Without them it
+    # goes unavailable and every sum-to-the-score test below passes without touching it.
+    profile_svc.update(db, user, {"experience_band": "2-4 years", "role_families": ["product"]})
     profile_svc.add_chunk(db, user, title="UPI autopay, 40k merchants",
                           body="Shipped UPI mandate flows; verified metric: 40k merchants live.",
                           tech="payments UPI product", embed=False)

@@ -211,6 +211,96 @@ class TestPayIsOnlyReadWhenItIsRupees:
         assert not cities.in_india("San Francisco, CA")
 
 
+class TestRoleAndLevelFit:
+    """The new 25 point factor. A wrong family and a wrong level are different mistakes
+    and must not score the same."""
+
+    def test_a_posting_with_no_years_falls_back_to_its_title_level(self):
+        """`seniority` exports LEVELS, an ordered list for the UI, and LEVEL_RANGE, the
+        lookup. Reaching for the wrong one raised nothing and quietly scored every
+        years-less posting as unavailable."""
+        from app.scoring import formula
+
+        fit, note = formula.years_fit((None, None), "senior", (5, 9))
+        assert fit == 1.0
+        fit, note = formula.years_fit((None, None), "director", (2, 4))
+        assert fit == 0.0 and "gap" in note
+
+    def test_the_same_family_beats_a_neighbour_beats_a_stranger(self):
+        from app.scoring import formula
+
+        same, _ = formula.family_fit("product", ["product"])
+        near, _ = formula.family_fit("design", ["product"])
+        far, _ = formula.family_fit("sales", ["product"])
+        assert same > near > far
+
+    def test_an_unknown_family_is_unavailable_not_zero(self):
+        from app.scoring import formula
+
+        fit, note = formula.family_fit(None, ["product"])
+        assert fit is None and "does not say" in note
+
+    def test_a_year_inside_the_band_scores_better_than_one_outside(self):
+        from app.scoring import formula
+
+        inside, _ = formula.years_fit((3, 5), None, (2, 4))
+        outside, _ = formula.years_fit((10, 15), None, (2, 4))
+        assert inside > outside
+
+
+class TestNoChipsIsNotFullMarks:
+    """Preferences scored 15 of 15 when the user had set no chips at all, which is the
+    same free-points bug an empty requirements list had in round 1."""
+
+    def test_an_empty_criteria_makes_the_factor_unavailable(self):
+        from app.scoring import formula
+
+        frac, why = formula.preference_fit({"city": "Pune"}, {})
+        assert frac is None
+        assert "nothing to check" in why[0]
+
+    def test_a_chip_that_matches_still_scores(self):
+        from app.scoring import formula
+
+        frac, met = formula.preference_fit({"city": "Pune", "remote": False}, {"cities": ["Pune"]})
+        assert frac == 1.0
+
+
+class TestTheDomainReadIsSymmetric:
+    """The same function reads the job and the person. A standard the user's own history
+    could not meet is not a standard."""
+
+    def test_a_saas_ad_and_a_saas_cv_both_read_as_saas(self):
+        from app.ingestion import domains
+
+        assert "b2b-saas" in domains.read("We are a B2B SaaS company building billing.")
+        assert "b2b-saas" in domains.read("Product Manager at a B2B SaaS billing product.")
+
+    def test_using_a_crm_does_not_make_the_employer_saas(self):
+        """Found by the calibration fixture: a Director of Sales ad scored most of a
+        matching company because it said "Salesforce CRM"."""
+        from app.ingestion import domains
+
+        assert domains.read("Quota ownership and Salesforce CRM discipline.") == []
+        assert "b2b-saas" in domains.read("We sell a CRM platform to enterprises.")
+
+    def test_what_the_user_typed_parses_to_the_same_keys(self):
+        from app.ingestion import domains
+
+        assert domains.parse_list("B2B SaaS · fintech") == ["b2b-saas", "fintech"]
+        assert domains.parse_list("b2b-saas") == ["b2b-saas"]
+
+    def test_an_avoided_domain_lowers_the_score_and_does_not_hide_the_job(self):
+        from app.scoring import formula
+
+        liked = formula.domain_points(["fintech"], ["fintech"], [])
+        disliked = formula.domain_points(["fintech"], ["fintech"], ["fintech"])
+        assert liked["fraction"] == 1.0
+        assert disliked["fraction"] == 0.0
+        # Available either way: the score moves, the job stays in the queue.
+        assert liked["available"] and disliked["available"]
+
+
 class TestSilentBoardsAccumulateAcrossAHunt:
     """A hunt asks each board once per phrase per city. The old single list was
     overwritten every call, so only the last query's refusals were ever recorded."""

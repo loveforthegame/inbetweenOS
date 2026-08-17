@@ -13,9 +13,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Job, JobRequirement, KbChunk, Match, utcnow
-from app.ingestion import cities
+from app.ingestion import cities, domains, role_family, seniority
 from app.scoring import explain, formula
-from app.services import embeddings, preferences
+from app.services import embeddings, preferences, profile as profile_svc
 
 
 def kb_text(db: Session, user_id: str) -> str:
@@ -39,6 +39,47 @@ def job_payload(job: Job) -> dict[str, Any]:
         "is_startup": job.is_startup,
         "posted_days": posted_days,
         "age_days": posted_days,
+        "role_family": job.role_family,
+        "seniority": job.seniority,
+        "years_min": job.years_min,
+        "years_max": job.years_max,
+    }
+
+
+def who_they_are(db: Session, user_id: str) -> dict[str, Any]:
+    """The user's own side of the comparison, read once per scoring pass.
+
+    Their families come from the profile AND from the titles in their own chunks, read by
+    the same classifier the job side uses. Their domains come from their work chunks, read
+    by the same reader the job side uses. Symmetry is the point: a job is never judged
+    against a standard the user's own history could not meet.
+    """
+    from app.db.models import KbChunk
+
+    prof = profile_svc.get_or_create(db, user_id)
+    chunks = list(db.scalars(select(KbChunk).where(KbChunk.user_id == user_id)))
+
+    families = list(prof.role_families or [])
+    evidence: list[str] = []
+    for c in chunks:
+        if c.kind not in ("work", "project"):
+            continue
+        fam = role_family.classify(c.title)
+        if fam and fam not in families:
+            families.append(fam)
+        if fam:
+            evidence.append(c.title)
+
+    work_text = " ".join(f"{c.title} {c.body}" for c in chunks if c.kind == "work")
+    stored = list(getattr(prof, "domains", None) or [])
+    return {
+        "families": families,
+        "role_evidence": evidence[:3],
+        "band": seniority.parse_band(prof.experience_band or ""),
+        # What they typed wins over what we read. Their CV is evidence, their answer is
+        # the answer.
+        "domains": stored or domains.read(work_text),
+        "avoid": list(getattr(prof, "domains_avoid", None) or []),
     }
 
 
@@ -49,20 +90,25 @@ def score_job(
     *,
     criteria: dict[str, Any] | None = None,
     kb: str | None = None,
-    profile_vec: list[float] | None = None,
+    chunk_vecs: list[tuple[str, list[float]]] | None = None,
+    person: dict[str, Any] | None = None,
     embeddings_on: bool | None = None,
 ) -> Match:
     criteria = criteria if criteria is not None else preferences.as_criteria(db, user_id)
     kb = kb if kb is not None else kb_text(db, user_id)
+    person = person if person is not None else who_they_are(db, user_id)
     if embeddings_on is None:
         embeddings_on = embeddings.available()
+    if chunk_vecs is None and embeddings_on:
+        chunk_vecs = embeddings.chunk_vectors(db, user_id)
 
     reqs = list(db.scalars(select(JobRequirement).where(JobRequirement.job_id == job.id)))
     required = [r.skill for r in reqs if r.kind == "required"]
     preferred = [r.skill for r in reqs if r.kind == "preferred"]
 
     similarity: float | None = None
-    if embeddings_on and profile_vec:
+    sim_evidence: list[str] = []
+    if embeddings_on and chunk_vecs:
         from app.db.models import JobEmbedding
 
         row = db.get(JobEmbedding, job.id)
@@ -70,7 +116,9 @@ def score_job(
             embeddings.embed_job(db, job)
             row = db.get(JobEmbedding, job.id)
         if row is not None:
-            similarity = embeddings.cosine(profile_vec, embeddings.unpack(row.vector))
+            similarity, sim_evidence = embeddings.top_similarity(
+                chunk_vecs, embeddings.unpack(row.vector)
+            )
 
     payload = job_payload(job)
     total, factors = formula.score(
@@ -80,6 +128,13 @@ def score_job(
         kb_text=kb,
         criteria=criteria,
         similarity=similarity,
+        similarity_evidence=sim_evidence,
+        user_families=person["families"],
+        user_band=person["band"],
+        role_evidence=person["role_evidence"],
+        user_domains=person["domains"],
+        avoid_domains=person["avoid"],
+        chunk_vectors=chunk_vecs,
     )
 
     match = db.scalar(select(Match).where(Match.user_id == user_id, Match.job_id == job.id))
@@ -102,12 +157,16 @@ def score_all(db: Session, user_id: str) -> int:
     criteria = preferences.as_criteria(db, user_id)
     kb = kb_text(db, user_id)
     on = embeddings.available()
-    vec = embeddings.profile_vector(db, user_id) if on else None
+    vecs = embeddings.chunk_vectors(db, user_id) if on else []
+    person = who_they_are(db, user_id)
     jobs = list(
         db.scalars(select(Job).where(Job.user_id == user_id, Job.filtered_out.is_(False)))
     )
     for job in jobs:
-        score_job(db, user_id, job, criteria=criteria, kb=kb, profile_vec=vec, embeddings_on=on)
+        score_job(
+            db, user_id, job, criteria=criteria, kb=kb,
+            chunk_vecs=vecs, person=person, embeddings_on=on,
+        )
     return len(jobs)
 
 

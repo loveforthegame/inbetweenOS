@@ -9,10 +9,11 @@ let profile = null;
 let searchTimer = null;
 let query = '';
 
-function field(label, key, value, hint) {
+function field(label, key, value, hint, placeholder) {
   return `<div class="field">
     <label>${esc(label)}<span class="saved" data-saved="${key}">saved</span></label>
-    <input value="${esc(value || '')}" data-field="${key}" aria-label="${esc(label)}">
+    <input value="${esc(value || '')}" data-field="${key}" aria-label="${esc(label)}"
+      ${placeholder ? `placeholder="${esc(placeholder)}"` : ''}>
     ${hint ? `<small>${esc(hint)}</small>` : ''}
   </div>`;
 }
@@ -56,6 +57,13 @@ function screen(p) {
         ${field('Email', 'email', p.email, 'goes on the resume header, nowhere else')}
         ${field('Role families', 'role_families', (p.role_families || []).join(' · '))}
         ${field('College', 'college', p.college, 'used to find alumni at target companies')}
+        ${field('Worked in', 'domains', p.domains_text,
+          (p.domains_read || []).length && !p.domains_text
+            ? `read from your CV: ${(p.domains_read || []).join(' · ')}. Type to change it.`
+            : 'the kinds of company you have worked in',
+          (p.domains_read || []).join(' · '))}
+        ${field('Rather not', 'domains_avoid', p.domains_avoid_text,
+          'kinds of company you would rather skip. It lowers the score, it never hides a job.')}
         <div class="field" style="align-self:end"><small style="opacity:.55">Changes save as you type. Nothing here is sent anywhere.</small></div>
       </div>
     </div>
@@ -226,7 +234,8 @@ export async function renderProfile() {
       clearTimeout(t);
       t = setTimeout(async () => {
         const key = inp.dataset.field;
-        const value = key === 'role_families'
+        const asList = ['role_families', 'domains', 'domains_avoid'].includes(key);
+        const value = asList
           ? inp.value.split(/[·,]/).map((s) => s.trim()).filter(Boolean)
           : inp.value;
         try {

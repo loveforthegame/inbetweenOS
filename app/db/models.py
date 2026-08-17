@@ -56,6 +56,10 @@ class CandidateProfile(Base, Owned):
     college: Mapped[str | None] = mapped_column(String(200))
     experience_band: Mapped[str | None] = mapped_column(String(80))
     role_families: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    # The kinds of company they have worked in, and the kinds they would rather not.
+    # Both feed the score and neither filters: this is a preference, not a door.
+    domains: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    domains_avoid: Mapped[list[Any]] = mapped_column(JSON, default=list)
     avatar: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     onboarded_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
