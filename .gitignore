@@ -1,0 +1,24 @@
+# The virtualenv and build artefacts
+.venv/
+*.egg-info/
+dist/
+build/
+__pycache__/
+*.pyc
+
+# The user's own directory, if anyone points JOBSEEKER_HOME inside the repo
+.jobseeker-os/
+
+# Promo build tooling. The rendered mp4 in web/promo/ DOES ship; the 463MB of
+# node_modules that produced it does not.
+promo/node_modules/
+
+# Study material, read locally, never republished. unemployed/ has no LICENSE, so
+# pushing it to a public repo would be redistributing all-rights-reserved code.
+# career-ops/ is MIT but is a full clone carrying its own .git. See BORROWED.md.
+reference/
+
+# Machine-local tool state, not project state.
+.claude/scheduled_tasks.lock
+
+.DS_Store

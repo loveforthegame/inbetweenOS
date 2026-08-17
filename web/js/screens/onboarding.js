@@ -1,0 +1,470 @@
+// Onboarding, five steps, every one wired to the same services the app uses.
+// A fresh install walks from nothing to a populated Today with no dead ends and no
+// invented history.
+import { api } from '../api.js';
+import { LOGOS } from '../assets/logos.js';
+import { buildSwatches, paintAvatars } from '../components/avatar.js';
+import { inkHeading, mountInk, unmountAllInk } from '../components/ink.js';
+import { rm } from '../components/motion.js';
+import { errorHTML, esc, loadingHTML, switchHTML, toast, wireSwitches } from '../components/ui.js';
+import { finishOnboarding, refreshIdentity } from '../app.js';
+
+const OB = () => document.getElementById('ob-stage');
+const CHK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+
+let reelTimer = null;
+let draft = { chips: [], sentence: '' };
+
+function nav(hasBack, nextLabel, disabled) {
+  return `<div class="ob-nav">
+    ${hasBack ? `<button class="btn btn-ghost" id="ob-back">Back</button>` : ''}
+    <span class="spacer"></span>
+    <button class="btn btn-hero" id="ob-next" ${disabled ? 'disabled style="opacity:.4"' : ''}>${esc(nextLabel)}</button>
+  </div>`;
+}
+
+// Every step begins with a fetch. Without this, one failed call left the step button
+// dead, with no message and no way back.
+async function step(fn, retry) {
+  try {
+    await fn();
+  } catch (err) {
+    OB().classList.remove('wide');
+    OB().innerHTML = `<div class="ob-frame">${errorHTML(err.message, 'ob-retry')}
+      <div class="ob-nav"><span class="spacer"></span>
+        <button class="btn btn-ghost" id="ob-restart">Back to the start</button></div></div>`;
+    const r = document.getElementById('ob-retry');
+    if (r) r.onclick = () => step(retry || fn, retry || fn);
+    document.getElementById('ob-restart').onclick = obWelcome;
+  }
+}
+
+function wireNav(backFn, nextFn) {
+  const back = document.getElementById('ob-back');
+  if (back && backFn) back.onclick = backFn;
+  const next = document.getElementById('ob-next');
+  if (next && nextFn) next.onclick = nextFn;
+}
+
+// --------------------------------------------------------------------------- welcome
+
+function reelHTML() {
+  return `<div class="heroframe"><span class="tape tl"></span><span class="tape tr"></span>
+  <div class="appwin" id="appwin" aria-label="What Job Seeker OS does, in three beats">
+    <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">job seeker os: the morning hunt, live</span></div>
+    <div class="stage">
+    <div class="reel-scenes" id="reel-scenes">
+    <div class="scene" data-s="0">
+      <div class="r-line">"product roles in Bangalore, 25L+,<br>no service companies"</div>
+      <div class="r-chips">
+        <span class="chip">role: <b>product</b></span><span class="chip">where: <b>Bangalore</b></span>
+        <span class="chip">pay: <b>₹25L+</b></span><span class="chip">exclude: <b>service cos</b></span>
+      </div>
+      <div class="r-verdict">you speak, it compiles - nothing runs unseen</div>
+    </div>
+    <div class="scene" data-s="1">
+      <div class="r-scan"><img src="${LOGOS.naukri}" alt="">Naukri · Indeed · Glassdoor<em>live</em></div>
+      <div class="r-scan"><img src="${LOGOS.greenhouse}" alt="">public company boards<em>live</em></div>
+      <div class="r-scan"><img src="${LOGOS.gmail}" alt="">your Gmail alerts<em>optional</em></div>
+      <div class="r-verdict">every board, every hunt, filtered with reasons</div>
+    </div>
+    <div class="scene" data-s="2">
+      <div class="r-hit">
+        <div class="co"><img src="${LOGOS.razorpay}" alt=""></div>
+        <div><b>PM - Payments</b><small>resume + referral paths + coaching, ready</small></div>
+        <div class="n">87</div>
+      </div>
+      <div class="r-verdict">it prepares everything · you press every send</div>
+    </div>
+    </div>
+    <video class="promo-vid" id="promo-vid" muted loop playsinline preload="auto" src="/static/promo/jobseeker-os-promo.mp4"></video>
+    <span class="cap" id="reel-cap">the pitch, in 12 seconds</span>
+    <div class="step-dots"><i class="on"></i><i></i><i></i></div>
+    </div>
+  </div></div>`;
+}
+
+function startReel() {
+  clearInterval(reelTimer);
+  const scenes = [...document.querySelectorAll('.reel-scenes .scene')];
+  const dots = [...document.querySelectorAll('.appwin .step-dots i')];
+  if (!scenes.length) return;
+  let k = 0;
+  const show = () => {
+    scenes.forEach((s, i) => s.classList.toggle('act', i === k));
+    dots.forEach((d, i) => d.classList.toggle('on', i === k));
+  };
+  show();
+  if (!rm) reelTimer = setInterval(() => { k = (k + 1) % scenes.length; show(); }, 4000);
+  const pv = document.getElementById('promo-vid');
+  if (!pv) return;
+  if (rm) { pv.remove(); return; }
+  // The takeover only happens when the file can actually play. A missing promo is not
+  // an error state, it is simply the coded reel continuing.
+  pv.addEventListener('canplaythrough', () => {
+    document.getElementById('appwin').classList.add('live');
+    pv.play();
+    clearInterval(reelTimer);
+    const cap = document.getElementById('reel-cap'); if (cap) cap.style.display = 'none';
+    const box = document.querySelector('.appwin .step-dots'); if (box) box.style.display = 'none';
+  }, { once: true });
+  pv.addEventListener('error', () => pv.remove(), { once: true });
+}
+
+export function obWelcome() {
+  OB().classList.add('wide');
+  OB().innerHTML = `<div class="welcome-grid">
+    <div class="ob-copy ob-frame">
+      <div class="js-av" data-size="64" data-blink="1" style="width:64px;height:64px;border-radius:50%;overflow:hidden;margin-bottom:20px;border:2px solid var(--ink)"></div>
+      <h2>Your job hunt, run like an operating system.</h2>
+      <p>It hunts when you ask, explains every score, and preps every application. You press every send.</p>
+      <div class="ob-trust">
+        <div>${CHK} Your job search lives on your laptop. Only the words we write for you go to Claude.</div>
+        <div>${CHK} never sends anything for you</div>
+        <div>${CHK} never hides a job without a reason you can read</div>
+      </div>
+      ${nav(null, 'Set up · about 6 minutes')}
+    </div>
+    ${reelHTML()}
+  </div>`;
+  paintAvatars(OB());
+  startReel();
+  wireNav(null, () => step(obProfile));
+}
+
+// --------------------------------------------------------------------------- 1 profile
+
+async function obProfile() {
+  clearInterval(reelTimer);
+  OB().classList.remove('wide');
+  const p = await api.get('/api/profile');
+  OB().innerHTML = `<div class="ob-frame"><div class="ob-step">1 of 5 · Profile</div>
+    ${inkHeading('Who are the resumes for?')}
+    <p>Name and email go on the resume header. College powers the alumni way in. Your band and role families set the seniority filter, so nothing wildly senior or junior reaches the queue. The avatar fronts your morning brief.</p>
+    <div class="ob-av">
+      <div class="av-stage" id="av-stage" style="width:84px;height:84px"></div>
+      <div class="av-opts" style="width:auto;flex:1">
+        <div class="opt"><small>Skin</small><div class="sw-row" data-part="skin"></div></div>
+        <div class="opt"><small>Hair</small><div class="sw-row" data-part="hair"></div></div>
+        <div class="opt"><small>Glasses</small><div class="sw-row" data-part="glasses"></div></div>
+        <div class="opt"><small>Shirt</small><div class="sw-row" data-part="shirt"></div></div>
+      </div>
+    </div>
+    <div style="margin-top:22px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 26px">
+      <div class="field"><label>Name</label><input id="f-name" value="${esc(p.name)}" placeholder="Your name"></div>
+      <div class="field"><label>Experience band</label><input id="f-band" value="${esc(p.experience_band)}" placeholder="2-5 years · mid"><small>drives the seniority filter</small></div>
+      <div class="field"><label>Email</label><input id="f-email" value="${esc(p.email)}" placeholder="you@example.com"><small>goes on the resume header, nowhere else</small></div>
+      <div class="field"><label>Role families</label><input id="f-fams" value="${esc((p.role_families || []).join(' · '))}" placeholder="software · product"></div>
+      <div class="field"><label>College</label><input id="f-college" value="${esc(p.college)}" placeholder="where you studied"><small>used to find alumni at target companies</small></div>
+    </div>
+    <p class="ob-note" id="prof-err"></p>
+    ${nav(true, 'Next, your knowledge base')}</div>`;
+  buildSwatches(OB());
+  paintAvatars(OB());
+  mountInk('ob-ink-canvas');
+  wireNav(() => step(obWelcome), async () => {
+    const name = document.getElementById('f-name').value.trim();
+    const email = document.getElementById('f-email').value.trim();
+    if (!name) { document.getElementById('prof-err').textContent = 'A name goes on the resume header, so it is the one thing needed here.'; return; }
+    const { getAvatar } = await import('../components/avatar.js');
+    await api.patch('/api/profile', {
+      name,
+      email,
+      college: document.getElementById('f-college').value.trim(),
+      experience_band: document.getElementById('f-band').value.trim(),
+      role_families: document.getElementById('f-fams').value.split(/[·,]/).map((s) => s.trim()).filter(Boolean),
+      avatar: getAvatar(),
+    });
+    await refreshIdentity();
+    await step(obKB);
+  });
+}
+
+// --------------------------------------------------------------------------- 2 kb
+
+async function obKB() {
+  unmountAllInk();
+  const p = await api.get('/api/profile');
+  OB().innerHTML = `<div class="ob-frame"><div class="ob-step">2 of 5 · Knowledge base</div>
+    ${inkHeading('Drop your CV. Review what it found.')}
+    <p>It parses your documents into fact-chunks. You edit or remove each one before anything is saved. Resumes can only ever use what survives your review. This file also becomes the template your generated CVs mirror, so they come out looking like yours.</p>
+    <div id="parse-zone">
+      <div class="drop" id="ob-drop" style="margin:0 0 8px;cursor:pointer"><b>Drop your CV here, or click to pick one</b> · pdf, docx, txt, md</div>
+      <input type="file" id="ob-file" accept=".pdf,.docx,.txt,.md" style="display:none">
+    </div>
+    <div class="addbox open" style="margin-top:18px">
+      <input type="text" id="ob-chunk" placeholder="Paste text, a link, a GitHub repo, or a case study" aria-label="Add a chunk">
+      <button class="btn" id="ob-add">Add a chunk</button>
+      <small>Anything you add here is a chunk too. There is no other vocabulary to learn.</small>
+    </div>
+    <p class="ob-note" id="kb-count">${p.chunk_count} chunk${p.chunk_count === 1 ? '' : 's'} saved so far.</p>
+    ${nav(true, p.chunk_count ? 'Next, your connections' : 'Skip for now, add later')}</div>`;
+  mountInk('ob-ink-canvas');
+
+  const file = document.getElementById('ob-file');
+  const drop = document.getElementById('ob-drop');
+  drop.onclick = () => file.click();
+  file.onchange = () => { if (file.files[0]) obParse(file.files[0]); };
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.style.borderStyle = 'solid'; }));
+  drop.addEventListener('dragleave', () => { drop.style.borderStyle = 'dashed'; });
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault(); drop.style.borderStyle = 'dashed';
+    if (e.dataTransfer.files[0]) obParse(e.dataTransfer.files[0]);
+  });
+
+  document.getElementById('ob-add').onclick = async () => {
+    const input = document.getElementById('ob-chunk');
+    const text = input.value.trim();
+    if (!text) { toast('Paste something first.'); return; }
+    try {
+      await api.post('/api/profile/chunks', { text });
+      input.value = '';
+      obKB();
+    } catch (err) { toast(err.message); }
+  };
+  wireNav(() => step(obProfile), () => step(obConnections));
+}
+
+async function obParse(f) {
+  const zone = document.getElementById('parse-zone');
+  zone.innerHTML = loadingHTML(`Reading ${f.name} on this machine`);
+  let r;
+  try {
+    r = await api.upload('/api/profile/resume', f);
+  } catch (err) {
+    zone.innerHTML = errorHTML(err.message);
+    return;
+  }
+  const keep = [...r.proposed];
+  zone.innerHTML = `
+    ${r.note ? `<p class="ob-note">${esc(r.note)}</p>` : ''}
+    ${r.proposed.length ? `<p style="font-size:10.5px;color:var(--teal);margin-bottom:4px;display:flex;gap:6px;align-items:center;font-weight:700">${CHK} parsed ${r.proposed.length} chunks · only facts found in the document, nothing invented</p>` : ''}
+    ${r.proposed.map((c, i) => `<div class="parse-row" data-row="${i}">
+      <span class="type">${esc(c.kind)}</span>
+      <div class="t"><b>${esc(c.title)}</b><span>${esc(c.body)}</span></div>
+      <button data-drop="${i}">remove</button></div>`).join('')}
+    ${r.dropped.length ? `<p class="ob-note">${r.dropped.length} line(s) were thrown away before you saw them: ${esc(r.dropped.map((d) => d.reason).join('; '))}</p>` : ''}
+    ${r.proposed.length ? `<button class="btn btn-hero" id="ob-save-chunks" style="margin-top:12px">Save these chunks</button>` : ''}`;
+  zone.querySelectorAll('[data-drop]').forEach((b) => (b.onclick = () => {
+    keep[Number(b.dataset.drop)] = null;
+    b.closest('.parse-row').remove();
+  }));
+  const save = document.getElementById('ob-save-chunks');
+  if (save) save.onclick = async () => {
+    await api.post(`/api/profile/resume/${r.template.id}/confirm`, { chunks: keep.filter(Boolean) });
+    obKB();
+  };
+}
+
+// --------------------------------------------------------------------------- 3 connections
+
+async function obConnections() {
+  unmountAllInk();
+  const s = await api.get('/api/onboarding/state');
+  const b = s.brain;
+  OB().innerHTML = `<div class="ob-frame"><div class="ob-step">3 of 5 · Connections</div>
+    ${inkHeading('What it is allowed to reach.')}
+    <p>The brain that writes, the boards it reads, and your inbox. Every one of them is read only. Switch any of them off now or later.</p>
+    <div class="conn-row">
+      <span class="icons"><span class="tag ${b.active ? 'good' : 'warn'}">brain</span></span>
+      <div class="t"><b>Claude · ${esc(b.label)}</b><small>${esc(b.help)}</small></div>
+      <span class="tag ${b.active ? 'good' : 'info'}">${b.active ? 'connected' : 'needed for writing'}</span>
+    </div>
+    ${s.sources.map((src) => `<div class="conn-row">
+      <span class="icons">${src.logos.map((l) => (LOGOS[l] ? `<img class="lg" src="${LOGOS[l]}" alt="">` : '')).join('')}</span>
+      <div class="t"><b>${esc(src.name)}</b><small>${esc(src.sub)}</small></div>
+      ${switchHTML(src.enabled, src.name).replace('<button', `<button data-source="${src.key}"`)}
+    </div>`).join('')}
+    <div class="conn-note">${CHK}<span>No account here can be written to. It reads, it drafts, you send. That does not change later.</span></div>
+    ${b.active ? '' : `<p class="ob-note">Without a brain, the hunt, the filters, the scores and the search all still work. Only the writing waits.</p>`}
+    ${nav(true, 'Next, your goal')}</div>`;
+  mountInk('ob-ink-canvas');
+  wireSwitches(OB(), async (el, on) => {
+    if (!el.dataset.source) return;
+    try { await api.patch('/api/settings/sources', { source: el.dataset.source, enabled: on }); }
+    catch (err) { el.classList.toggle('on', !on); toast(err.message); }
+  });
+  wireNav(() => step(obKB), () => step(obGoal));
+}
+
+// --------------------------------------------------------------------------- 4 goal
+
+async function obGoal() {
+  unmountAllInk();
+  const sample = 'find product and dev roles in Bangalore, 25L+, no service companies, startups preferred';
+  // Coming back from step 5 must not lose what was already typed. Chips already saved
+  // (a re-entered setup) are the fallback.
+  if (!draft.chips.length) {
+    const saved = await api.get('/api/chips');
+    if (saved.chips.length) {
+      draft = { chips: saved.chips, sentence: '' };
+    }
+  }
+  OB().innerHTML = `<div class="ob-frame"><div class="ob-step">4 of 5 · The goal</div>
+    ${inkHeading('What are you hunting?')}
+    <p>Say it like you would tell a friend. It becomes filters you can see and edit. No search runs that you have not seen.</p>
+    <div class="goal-line"><input id="goal-input" style="border:none;width:100%;font-size:13px" placeholder="${esc(sample)}" aria-label="What are you hunting"></div>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button class="btn" id="goal-compile">Compile it</button>
+      <button class="btn btn-ghost" id="goal-sample">Use the example</button>
+    </div>
+    <div id="chip-stage"></div>
+    <p class="ob-note" id="goal-note" style="visibility:hidden">That is how it read you. Tap ✕ on any chip to fix it.</p>
+    <div class="rhythm">
+      <div class="lbl" style="margin-bottom:4px">When it runs</div>
+      <div class="conn-row">
+        <div class="t"><b>Hunt now, whenever you ask</b><small>one press runs the whole scan. This is always available.</small></div>
+        <span class="tag good">on</span>
+      </div>
+      <div class="conn-row">
+        <div class="t"><b>Also hunt daily at 07:00</b><small>off for now, so nothing runs until you ask. Switch it on here or in settings.</small></div>
+        ${switchHTML(false, 'Daily hunt', 'ob-daily')}
+      </div>
+    </div>
+    ${nav(true, 'Looks right, next', true)}</div>`;
+  mountInk('ob-ink-canvas');
+
+  wireSwitches(OB(), async (el, on) => {
+    if (el.id !== 'ob-daily') return;
+    try { await api.patch('/api/settings/daily', { enabled: on }); }
+    catch (err) { el.classList.toggle('on', !on); toast(err.message); }
+  });
+
+  const input = document.getElementById('goal-input');
+  const stage = document.getElementById('chip-stage');
+  const next = document.getElementById('ob-next');
+
+  async function compile() {
+    const sentence = input.value.trim() || sample;
+    input.value = sentence;
+    const { chips } = await api.post('/api/chips/compile', { sentence });
+    draft = { chips, sentence };
+    if (!chips.length) {
+      stage.innerHTML = '';
+      document.getElementById('goal-note').style.visibility = 'visible';
+      document.getElementById('goal-note').textContent =
+        'Nothing in that sentence read as a filter. Name a role, a city, a pay floor, or something to exclude.';
+      return;
+    }
+    stage.innerHTML = chips.map((c, i) => `<span class="chip" data-i="${i}">${esc(c.kind)}: <b>${esc(c.label)}</b><button class="x" data-x="${i}" aria-label="remove">✕</button></span>`).join('');
+    stage.querySelectorAll('.chip').forEach((ch, k) => setTimeout(() => ch.classList.add('pop'), rm ? 0 : 90 * k + 100));
+    stage.querySelectorAll('[data-x]').forEach((b) => (b.onclick = () => {
+      draft.chips.splice(Number(b.dataset.x), 1);
+      compileRender();
+    }));
+    const note = document.getElementById('goal-note');
+    note.style.visibility = 'visible';
+    note.textContent = 'That is how it read you. Tap ✕ on any chip to fix it.';
+    next.disabled = false;
+    next.style.opacity = '1';
+  }
+
+  function compileRender() {
+    stage.innerHTML = draft.chips.map((c, i) => `<span class="chip pop" data-i="${i}">${esc(c.kind)}: <b>${esc(c.label)}</b><button class="x" data-x="${i}" aria-label="remove">✕</button></span>`).join('');
+    stage.querySelectorAll('[data-x]').forEach((b) => (b.onclick = () => {
+      draft.chips.splice(Number(b.dataset.x), 1);
+      compileRender();
+    }));
+    next.disabled = draft.chips.length === 0;
+    next.style.opacity = draft.chips.length === 0 ? '.4' : '1';
+  }
+
+  document.getElementById('goal-compile').onclick = () => compile().catch((err) => toast(err.message));
+  document.getElementById('goal-sample').onclick = () => {
+    input.value = sample;
+    compile().catch((err) => toast(err.message));
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') compile().catch((err) => toast(err.message));
+  });
+
+  if (draft.chips.length) {
+    input.value = draft.sentence;
+    compileRender();
+    const note = document.getElementById('goal-note');
+    note.style.visibility = 'visible';
+    note.textContent = 'That is how it read you. Tap the cross on any chip to fix it.';
+  }
+
+  wireNav(() => step(obConnections), async () => {
+    await api.put('/api/chips', { sentence: draft.sentence, chips: draft.chips });
+    await step(obScan);
+  });
+}
+
+// --------------------------------------------------------------------------- 5 first hunt
+
+async function obScan() {
+  unmountAllInk();
+  const s = await api.get('/api/onboarding/state');
+  const live = s.sources.filter((x) => x.enabled);
+  OB().innerHTML = `<div class="ob-frame"><div class="ob-step">5 of 5 · First hunt</div>
+    ${inkHeading('Hunting…')}
+    <p>One action: fetch everything, filter at the door, score what survives. Every exclusion is logged with a reason.</p>
+    <div id="scan-rows">
+      ${live.map((b, i) => `<div class="scan-row">
+        <span class="icons">${b.logos.map((l) => (LOGOS[l] ? `<img class="lg" src="${LOGOS[l]}" alt="">` : '')).join('')}</span>
+        <div class="t">${esc(b.name)}<small>${esc(b.sub)}</small></div>
+        <span class="st" id="st-${i}">queued</span>
+      </div>`).join('')}
+      ${live.length ? '' : '<p class="ob-note">Every source is switched off, so there is nothing to hunt. Go back and switch one on.</p>'}
+    </div>
+    <p class="ob-note" id="scan-note">This takes a few seconds. It is reading real boards, right now, from your machine.</p>
+    <div class="ob-nav"><button class="btn btn-ghost" id="ob-back">Back</button><span class="spacer"></span>
+      <button class="btn btn-hero" id="ob-done" style="visibility:hidden">See the queue</button></div></div>`;
+  mountInk('ob-ink-canvas');
+  document.getElementById('ob-back').onclick = () => step(obGoal);
+  // queued, then scanning, then the real outcome. The middle beat is what tells the
+  // user the boards are being read right now rather than the page having stalled.
+  live.forEach((_, i) => setTimeout(() => {
+    const el = document.getElementById('st-' + i);
+    if (el && el.textContent.trim() === 'queued') el.innerHTML = '<span class="spin"></span> scanning';
+  }, 220 + i * 180));
+
+  let result;
+  try {
+    await api.post('/api/onboarding/seed-companies');
+    result = await api.post('/api/hunt');
+  } catch (err) {
+    document.getElementById('scan-rows').innerHTML = errorHTML(err.message, 'scan-retry');
+    const retry = document.getElementById('scan-retry');
+    if (retry) retry.onclick = () => step(obScan);
+    // Setup must never be a dead end. Even when the first hunt fails, the way into
+    // the app stays open, and Today explains that nothing has been hunted yet.
+    const done = document.getElementById('ob-done');
+    done.style.visibility = 'visible';
+    done.textContent = 'Skip the first hunt';
+    done.onclick = () => finishOnboarding();
+    document.getElementById('scan-note').textContent =
+      'The first hunt did not run. You can start it again from Today whenever you want.';
+    return;
+  }
+
+  // Real per-source outcomes. A source that failed says so with what it said.
+  const byKey = Object.fromEntries(result.sources.map((x) => [x.key, x]));
+  live.forEach((b, i) => {
+    const el = document.getElementById('st-' + i);
+    if (!el) return;
+    const r = byKey[b.key] || {};
+    if (r.status === 'failed') {
+      el.innerHTML = 'unavailable';
+      el.style.color = 'var(--pink)';
+      el.title = r.error || '';
+    } else if (r.status === 'empty' || !r.fetched) {
+      el.innerHTML = 'nothing found';
+      el.style.opacity = '.6';
+    } else {
+      el.innerHTML = CHK + ' ' + r.fetched + ' found';
+      el.classList.add('done');
+    }
+  });
+  document.getElementById('scan-note').textContent =
+    `${result.fetched} seen · ${result.duplicates} duplicates collapsed · ${result.kept} worth your time · ${result.filtered} filtered, every one with a reason.`;
+  const done = document.getElementById('ob-done');
+  done.style.visibility = 'visible';
+  done.onclick = () => finishOnboarding();
+}
+
+export function startOnboarding() {
+  obWelcome();
+}

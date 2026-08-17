@@ -1,0 +1,93 @@
+# PM Translations — Job Seeker OS
+
+- **HANDOFF.md** — the catch-up file. Everything decided and built so far, in one place, so a fresh session can start cold.
+- **The copying rule** — we build our own app, but where our demo already shows a feature the borrowed app solved, we may reuse its code. Anything not in our demo, we only learn from. Keeps the product ours and the scope tight.
+- **reference/unemployed** — the app we study (and selectively borrow from). A local job finder + honest resume writer: it pulls jobs from public company job boards, scores each one on 5 visible factors, and writes resumes where every claim must trace to real work you entered. Runs entirely on your laptop.
+- **reference/career-ops** — an idea library, not code we run. A popular open-source job-search toolkit; we copy its concepts (ghost-job detection, follow-up timing, reply classification) as prompts, never its sending scripts.
+- **proofwork** — Abhinav's earlier project. Its job-board scanner (covers Naukri/Indeed/Glassdoor, the Indian boards) and its coaching logic get reused; the "build an artifact per company" idea is demoted to a helper card.
+- **PLAN_v1.0.md** — the direction document. Says what we build, in what order, and the hard rules that never bend (nothing auto-sends, nothing hidden silently, every number must be real).
+- **PLAN_v1.1_edits_in_progress.md** — the running list of Abhinav's edits to the plan, folded into v1.1 when the walkthrough ends.
+- **demo_v0.html** — a clickable mock of the finished product, all in one file. Nothing in it is real (fake jobs, fake scan) — it exists so we can feel the product before building it. Open it in any browser.
+- **Liquid glass (glassmorphism)** — the visual style we settled on: a dark screen with soft colored glows, and panels that look like frosted glass floating above it. Feels premium and calm on a big monitor.
+- **Kanban board** — the tracker layout: four columns (Applied, In talks, Interview, Offer) and each application is a card you drag between them. Same idea as Trello, so nobody needs to learn it.
+- **Data URI** — a trick to bake an image directly inside the HTML file as text, so the real company logos show even with no internet.
+- **promo/ folder** — a separate mini-project (Remotion, a video-from-code tool) that renders the short product video from real screenshots of the demo.
+- **The avatar system** — one cartoon character drawn in layers (skin, hair, glasses, shirt, mood) so mixing options is free. It's your profile face and the voice of the morning brief.
+- **demo_scrapbook.html** — a second, parallel demo of the exact same product, restyled entirely in a "scrapbook" look (cream paper, thick hand-drawn-style borders, tilted sticker buttons) borrowed from another of Abhinav's projects. Same data, same screens, same rules, different skin — built to compare against the dark-glass version, not to replace it.
+- **Inkbleed** — a small animated ink effect (a WebGL canvas) that makes a headline invert like ink on paper as your cursor moves near it. Used sparingly, only behind the "getting started" screen titles and the job-detail page header, never on the busy job list or the video intro.
+- **The verified-vs-draft look** — a small design rule: anything shown with a solid border and a checkmark is a confirmed fact; anything with a dashed border and a pencil mark is a guess or something not yet confirmed. Lets you tell at a glance what to trust.
+- **build.py / checks folder** — small scripts that automatically catch mistakes before calling a file "done": no leftover broken code comments, no missing images, only the approved 6 colors used, and (new this round) no em dashes anywhere and no scrambled logo files.
+
+## Round 2 additions (2026-08-16)
+
+- **Chunk** — one verified fact about you, pulled from your CV or pasted in yourself. One word, no sub-types. A link, a GitHub repo, a case study and a paragraph of text all become chunks. Everything a generated resume says has to trace back to one.
+- **The merged Profile page** — identity fields, your uploaded CV, and your whole chunk library on one page. It replaces the separate "Knowledge base" page. The menu is now four items.
+- **Computed count** — the "6" badge next to Your chunks is counted from the rows on screen rather than typed into the page. It is the cheapest possible guarantee that a number and the thing it counts stay in agreement.
+- **The filtered drawer** — a closed strip labelled "Show filtered (5), with reasons". Jobs the system rejected are never deleted; they sit here with the reason and an unhide link. Closed by default so the screen leads with what passed.
+- **ATS check** — ATS means "applicant tracking system", the software that reads your CV before a human does. Some layouts confuse it. The app now names the exact problem it found and offers a plain single-column copy, with YOUR layout still selected. It will not quietly change your design, and it will not quietly hand you a file the software will misread.
+- **Steer this line** — a small text box on each CV bullet where you say what to change ("lead with the 40k number") instead of regenerating the whole document.
+- **Pre-delivery read-back** — before you get the PDF, Claude reads the finished page and checks each line is relevant to that specific role and the formatting survived. It runs on the good model because the document has your name on it.
+- **Nudge** — a one-line suggestion that appears after you finish something ("CV ready, want to pick a way in?"). It proposes and never acts. Both buttons are the same size, so saying no costs the same as saying yes.
+- **Connections (onboarding step 3)** — the new step where you grant reach: which job boards it reads, whether it reads your Gmail alerts, and that Claude is the brain. Everything is read-only, and that promise is stated here rather than buried in Settings.
+- **Run rhythm** — when the hunt happens. On demand by default (one button), with a "daily at 07:00" toggle you switch on yourself. Set in onboarding, edited in Settings, same control in both places.
+- **Taped section heading** — headings are now 20px with a small strip of tape drawn behind the corner. The tape is translucent yellow used as a material, not as the action colour, so the rule that yellow means "primary button" still holds.
+- **Build guards** — the automatic checks now also assert the exact list of screens and that the menu has exactly four items (so nobody accidentally revives the deleted page), and that no text sits under the ink effect with a blend mode. Each guard was deliberately broken once to prove it actually fails.
+
+## Round 2 feedback pass (2026-08-17)
+
+- **Inkbleed is dark mode only** — the animated ink effect uses its original colours (white edge, cyan, pink, near-black core), and the two panels it appears on are now dark cards sitting in the cream page. Dark ink needs a dark background to be seen; putting it on cream is what forced the earlier colour change.
+- **Measured opacity** — the ink is drawn at 45% strength. That is the highest setting where the pale text on top still passes the standard readability threshold, worked out by calculating the contrast rather than judging by eye.
+- **Collapsed paste-a-reply** — on the tracker, pasting an employer email is now a one-line strip you click open, not a full panel. The kanban board is the point of that screen.
+
+## Build planning (2026-08-17)
+
+- **ATS public JSON APIs** — Greenhouse, Lever, Ashby and the other hiring systems already publish every open role as free, open data that anyone can read. No password, no key, no scraping. This is now the main way the app finds jobs, and it is the reliable half.
+- **JobSpy** — a free open-source tool that reads Naukri, Indeed and LinkedIn. No account needed. Less reliable than the above because those sites try to block automated reading, so the app treats it as the backup and says plainly when a source failed.
+- **Residential IP advantage** — Naukri trusts requests coming from ordinary Indian home internet. Because the app runs on the user's own laptop, it looks exactly like a person browsing, which is the thing cloud services pay hundreds a month to imitate.
+- **The two brains setup** — the app can use Claude either through the Claude Code you may already have installed (free if you pay for Claude) or through an API key. It checks which one you have and uses that. Same code either way.
+- **uv** — a modern tool that installs Python and everything the app needs in one command. It is why the whole install is `uvx jobseeker-os` and not a page of setup steps.
+- **Seed list** — a starter list of companies shipped with the app so your first search finds something, plus the ability to type any company name and have the app go find their careers page.
+
+## The built product (2026-08-17)
+
+### What each part does
+
+- **`app/api/`** — the switchboard. Takes a request from the screen, checks the shape of it, and hands it to the right worker. It contains no rules of its own, on purpose.
+- **`app/services/`** — the workers, and the only place any rule lives. Every action in the product has exactly one worker. When Alfred arrives, it calls these same workers rather than getting its own copy, which is why Alfred can never do something the app cannot.
+- **`app/connectors/`** — one small file per job board. Each one only reads. None of them can log in or write anything anywhere.
+- **`app/ingestion/`** — the door. Decides which jobs get in, and writes down a reason for every one it sets aside.
+- **`app/scoring/`** — the fit score and the sentence that explains it. Pure arithmetic, no model involved, so the same job always gets the same number.
+- **`app/ai/`** — the only place in the entire product that talks to Claude. Seven jobs, listed in one file. If a feature is not in that list, it does not use a model.
+- **`app/db/`** — the filing cabinet. One file on your disk.
+- **`web/`** — the screens. Plain browser code split into small files, no build step, no framework.
+- **`checks/` and `tests/`** — 239 automated checks that run in about 24 seconds, including one for each of the eight promises the product makes.
+
+### The pipeline, in order
+
+1. **You say what you want** in a sentence. It turns into filters you can see and edit before anything runs.
+2. **The hunt** calls 34 company job boards at once. Around 3,500 live roles in about 80 seconds.
+3. **The collapse.** The same role found on three different sites becomes one row, keeping the best link.
+4. **The door.** Each job is checked against your filters. Everything is kept, and anything set aside gets a plain-English reason you can read and undo.
+5. **The score.** Five ingredients, fixed weights, stored once so every screen reads the same number.
+6. **The kit.** Open a job and you get the score explained, five ways in, a CV, and a first message.
+7. **The CV.** Claude writes from your own facts, then code checks every single line and every single number against those facts and throws away anything it cannot trace.
+8. **The PDF.** Made on your machine, then opened back up and read to confirm nothing was lost.
+9. **The tracker.** Four columns. One follow-up, ever. Paste a reply and it suggests a move it will not make for you.
+
+### Dependencies, and why each one is there
+
+- **FastAPI + uvicorn** — the small local web server that serves the screens and answers them. Runs on your machine only.
+- **SQLAlchemy + Alembic + SQLite** — the filing cabinet and the tool that upgrades its shape when the app updates. SQLite is a single file, which is why a backup is just copying a folder.
+- **httpx** — makes the web requests to job boards.
+- **APScheduler** — the alarm clock for the optional daily hunt. Off unless you switch it on.
+- **fpdf2** — writes the PDF.
+- **pdfplumber and python-docx** — read your uploaded CV, and read our own PDF back to check it.
+- **anthropic** — talks to Claude when you use an API key. Not needed if you use Claude Code.
+- **sentence-transformers** (optional) — search by meaning, running entirely on your laptop. If you skip it, the app says search is unavailable rather than pretending.
+- **python-jobspy** (optional) — the Naukri, Indeed and Glassdoor backup source.
+
+### How we knew it worked
+
+- **239 automated checks**, including one per promise, and each safety check was deliberately broken once to confirm it actually catches the thing it claims to catch.
+- **A full walkthrough against the real internet**: fresh install to a populated queue, with every number on screen compared against the number in the database rather than eyeballed.
+- **A swarm of independent reviewers** attacked the finished build, and a second set of reviewers had to disprove each complaint before we acted on it. 37 real problems found and fixed, each now covered by a check so it cannot come back.

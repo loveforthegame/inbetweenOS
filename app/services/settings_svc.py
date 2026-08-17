@@ -1,0 +1,158 @@
+"""Sources, rhythm, and the brain.
+
+Onboarding step 3 and the Settings screen read and write THESE rows. Nothing exists
+in one place and not the other (BUILD_PLAN B7).
+"""
+from __future__ import annotations
+
+import datetime as dt
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db.models import IngestionRun, RunSchedule, SourceToggle
+from app.services import audit
+
+# The four source groups the demo shows, in the order it shows them.
+SOURCE_GROUPS: list[dict[str, Any]] = [
+    {
+        "key": "jobspy",
+        "name": "Naukri · Indeed · Glassdoor",
+        "sub": "via JobSpy, the India coverage",
+        "logos": ["naukri", "indeed", "glassdoor"],
+        "default": True,
+    },
+    {
+        "key": "ats",
+        "name": "Greenhouse · Lever · Ashby · SmartRecruiters",
+        "sub": "public company boards · add any company by name",
+        "logos": ["greenhouse", "lever", "ashbyhq", "smartrecruiters"],
+        "default": True,
+    },
+    {
+        "key": "gmail",
+        "name": "Gmail job alerts",
+        "sub": "reads your own alert emails · read only, it can never send from your account",
+        "logos": ["gmail", "linkedin"],
+        "default": False,
+    },
+    {
+        "key": "startup_feeds",
+        "name": "Funded-company + YC feeds",
+        "sub": "fresh startups before they reach aggregators",
+        "logos": ["ycombinator"],
+        "default": False,
+    },
+]
+
+GROUP_BY_KEY = {g["key"]: g for g in SOURCE_GROUPS}
+
+
+def get_toggles(db: Session, user_id: str) -> dict[str, bool]:
+    rows = {t.source: t.enabled for t in db.scalars(select(SourceToggle).where(SourceToggle.user_id == user_id))}
+    out = {}
+    for g in SOURCE_GROUPS:
+        out[g["key"]] = rows.get(g["key"], g["default"])
+    return out
+
+
+def set_toggle(db: Session, user_id: str, source: str, enabled: bool) -> bool:
+    if source not in GROUP_BY_KEY:
+        raise ValueError(f"Unknown source: {source}")
+    row = db.scalar(
+        select(SourceToggle).where(SourceToggle.user_id == user_id, SourceToggle.source == source)
+    )
+    if row is None:
+        row = SourceToggle(user_id=user_id, source=source, enabled=enabled)
+        db.add(row)
+    else:
+        row.enabled = enabled
+    db.flush()
+    audit.record(db, user_id, "sources.toggle", subject=source, detail={"enabled": enabled})
+    return enabled
+
+
+def get_schedule(db: Session, user_id: str) -> RunSchedule:
+    row = db.scalar(select(RunSchedule).where(RunSchedule.user_id == user_id))
+    if row is None:
+        s = get_settings()
+        row = RunSchedule(
+            user_id=user_id, daily_enabled=False, hour=s.daily_hunt_hour, minute=s.daily_hunt_minute
+        )
+        db.add(row)
+        db.flush()
+    return row
+
+
+def set_daily(db: Session, user_id: str, enabled: bool, hour: int | None = None, minute: int | None = None) -> RunSchedule:
+    row = get_schedule(db, user_id)
+    row.daily_enabled = enabled
+    if hour is not None:
+        row.hour = max(0, min(23, int(hour)))
+    if minute is not None:
+        row.minute = max(0, min(59, int(minute)))
+    db.flush()
+    audit.record(
+        db, user_id, "schedule.daily", subject="schedule",
+        detail={"enabled": enabled, "hour": row.hour, "minute": row.minute},
+    )
+    from app.services import scheduler
+
+    scheduler.sync(user_id, row)
+    return row
+
+
+def source_status(db: Session, user_id: str) -> list[dict[str, Any]]:
+    """One row per group, carrying its last run. A source that failed says so with the
+    time it was tried. Hard rule 3 applied to sources, not just jobs."""
+    toggles = get_toggles(db, user_id)
+    out = []
+    for g in SOURCE_GROUPS:
+        last = db.scalar(
+            select(IngestionRun)
+            .where(IngestionRun.user_id == user_id, IngestionRun.source == g["key"])
+            .order_by(IngestionRun.started_at.desc(), IngestionRun.id.desc())
+        )
+        out.append(
+            {
+                "key": g["key"],
+                "name": g["name"],
+                "sub": g["sub"],
+                "logos": g["logos"],
+                "enabled": toggles[g["key"]],
+                "status": last.status if last else "never",
+                "found": last.kept if last else 0,
+                "fetched": last.fetched if last else 0,
+                "error": last.error if last else None,
+                "last_run": last.started_at.isoformat() if last and last.started_at else None,
+            }
+        )
+    return out
+
+
+def last_hunt_at(db: Session, user_id: str) -> dt.datetime | None:
+    from app.db.models import PipelineRun
+
+    row = db.scalar(
+        select(PipelineRun)
+        .where(PipelineRun.user_id == user_id)
+        .order_by(PipelineRun.started_at.desc(), PipelineRun.id.desc())
+    )
+    return row.started_at if row else None
+
+
+def brain_status() -> dict[str, Any]:
+    """Which Claude backend is present. Detected at runtime, never asked for up front."""
+    from app.ai import client
+
+    backend = client.detect_backend()
+    return {
+        "backend": backend,
+        "label": client.BACKEND_LABELS[backend],
+        "active": backend != "none",
+        "base_model": get_settings().model_base,
+        "artifact_model": get_settings().model_artifact,
+        "help": client.BACKEND_HELP[backend],
+    }

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Seeker OS</title>
+<link rel="stylesheet" href="/static/css/tokens.css">
+<link rel="stylesheet" href="/static/css/screens.css">
+<link rel="stylesheet" href="/static/css/components.css">
+</head>
+<body>
+
+<div id="ob"><div class="ob-box wide" id="ob-stage"></div></div>
+
+<div id="app">
+  <aside class="side">
+    <div class="logo">
+      <div class="logo-mark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="13.5" rx="2.5"/><path d="M15.5 7V5.5a2 2 0 0 0-2-2h-3a2 2 0 0 0-2 2V7"/></svg></div>
+      <div><b>Job Seeker OS</b><small>runs on your laptop</small></div>
+    </div>
+    <button class="nav-btn active" data-screen="today">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l2.5 2.5"/></svg>
+      Today
+    </button>
+    <button class="nav-btn" data-screen="tracker">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="5" height="13" rx="1.5"/></svg>
+      Tracker
+    </button>
+    <button class="nav-btn" data-screen="profile">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.5 3.6-5.5 7-5.5s6.2 2 7 5.5"/></svg>
+      Profile
+    </button>
+    <button class="nav-btn" data-screen="settings">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 21v-6M4 9V3M12 21v-9M12 6V3M20 21v-4M20 11V3"/><path d="M2 15h4M10 6h4M18 17h4"/></svg>
+      Settings
+    </button>
+    <div class="me" data-screen="profile" role="button" tabindex="0">
+      <div class="av" id="av-side"></div>
+      <div><b id="me-name">Your profile</b><small id="me-sub">not set up yet</small></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <section class="screen on" id="scr-today"></section>
+    <section class="screen" id="scr-job"></section>
+    <section class="screen" id="scr-tracker"></section>
+    <section class="screen" id="scr-profile"></section>
+    <section class="screen" id="scr-settings"></section>
+  </main>
+</div>
+
+<script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
