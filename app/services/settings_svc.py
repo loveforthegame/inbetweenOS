@@ -19,9 +19,12 @@ from app.services import audit
 SOURCE_GROUPS: list[dict[str, Any]] = [
     {
         "key": "jobspy",
-        "name": "Naukri · Indeed · Glassdoor",
+        # LinkedIn is named here because v1.2 actually searches it. A panel that lists
+        # three boards while the hunt asks four is the same lie as a green dot on a board
+        # that refused, pointed the other way.
+        "name": "Naukri · Indeed · Glassdoor · LinkedIn",
         "sub": "via JobSpy, the India coverage",
-        "logos": ["naukri", "indeed", "glassdoor"],
+        "logos": ["naukri", "indeed", "glassdoor", "linkedin"],
         "default": True,
     },
     {

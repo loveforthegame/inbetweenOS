@@ -3,25 +3,29 @@
 **Read this first.** It is the current state of the build. Where it disagrees with any
 other document, this one wins.
 
-Last updated: 2026-08-17, after round 1 QA and the fix pass.
+Last updated: 2026-08-17, after v1.2.0 and round 3 QA.
 
 ---
 
 ## 1. Where things stand
 
 The product is built and works end to end on a real machine with real data. All nine
-build phases (B1 to B9) are implemented. Round 1 QA walked the whole flow as a first
-time user, found 2 blockers, 8 high and 8 medium defects, and every one of them is now
-fixed and covered by a test.
+build phases (B1 to B9) are implemented. Round 1 QA found 2 blockers, 8 high and 8 medium
+defects, all fixed. v1.2.0 then rebuilt the score, widened the hunt, capped CV chunks and
+gave a first run a real way to connect Claude. Round 3 QA walked the whole flow again from
+an empty database, found 7 more defects, and all 7 are fixed and tested.
 
 | | |
 |---|---|
 | Repo | `github.com/loveforthegame/inbetweenOS`, branch `main`, public |
-| Latest commit | `3b374fb` (local and origin match, tree clean) |
-| Tests | 281 pass, 1 skipped, about 45 seconds |
+| Latest tag | `v1.2.0` |
+| Tests | 343 pass, 1 skipped, about 50 seconds |
 | Checks | `build_guards`, `js_modules`, `logo_integrity` all pass, every guard proven by breaking it |
 | Runs at | `http://127.0.0.1:8765` |
 | Data lives in | `~/.inbetween` (delete the folder for a true first run) |
+
+On the real CV and the real criteria, one hunt now returns 4,087 seen and 44 worth reading,
+with a median fit score of 72. Round 1 produced a queue of 3 at about 55.
 
 ## 1a. Version history
 
@@ -33,7 +37,8 @@ Every release is tagged on `main`. `git tag -n9` reads the whole story, and
 | `v1.0.0` | `8d1477f` | The whole v1 build. B1 to B9: schema, profile and knowledge base, nine board connectors, ingestion with a reason for every rejection, the five factor score, CV generation with code-enforced traceability, PDF with read-back, tracker, rhythm, onboarding, hardening. 251 tests. |
 | `v1.0.1` | `3641638` | Renamed the product to `inbetween_`. Display name everywhere, identifiers without the underscore: CLI `inbetween`, `INBETWEEN_*` env vars, `~/.inbetween`, `inbetween.db`. |
 | `v1.0.2` | `662bd3e` | The logo and favicon applied. Round 1 QA recorded: 2 blockers, 8 high, 8 medium, nothing fixed yet. |
-| `v1.1.0` | `HEAD` | Every round 1 defect fixed. Two blockers (CV parse returned nothing, the hunt killed the server), the scoring inversion that ranked vague ads first, four data accuracy bugs (pay read from marketing copy, false startup badges, every PM filed as a lead, missing posted dates), a compiler that dropped four of six criteria, a verifier that rejected true facts, and a source panel that could not go amber. 281 tests. |
+| `v1.1.0` | `95832de` | Every round 1 defect fixed. Two blockers (CV parse returned nothing, the hunt killed the server), the scoring inversion that ranked vague ads first, four data accuracy bugs (pay read from marketing copy, false startup badges, every PM filed as a lead, missing posted dates), a compiler that dropped four of six criteria, a verifier that rejected true facts, and a source panel that could not go amber. 281 tests. |
+| `v1.2.0` | `HEAD` | Four asks plus round 3 QA. CV uploads capped at 10 chunks. LinkedIn actually searched, every city chip queried, phrases built from the user's own titles, the fetch window matched to the freshness chip, unreadable titles read from the ad, non-rupee pay left unclaimed. The fit score rebuilt: role and level 25, skills 25 with alias and meaning matching, similarity 20 against the best three chunks, kind of company 15, preferences 15, keywords deleted, with a six case calibration fixture asserting good at 70+ and a 25 point gap. A first run is asked to connect Claude, with a real hello call, two install paths and a key it tests before keeping. 343 tests. |
 
 Versioning: the third number is docs and cosmetics, the second is behaviour a user would
 notice, the first is reserved for Alfred and anything that changes the data contract.
@@ -79,9 +84,10 @@ history and is never edited.
 2. `CLAUDE.md`, the project rules, including the house style for every string
 3. `QA_ROUND1_findings.md`, what a real first run got wrong
 4. `QA_ROUND2_findings.md`, what was fixed and how it was verified
-5. `BUILD_PLAN_v1.md`, the architecture, data model and phases
-6. `OPEN_DECISIONS.md`, what is still unanswered
-7. `ALFRED_spec.md`, the v1.1 agent, built after v1 is finished
+5. `QA_ROUND3_findings.md`, v1.2.0 walked on real data, and the seven defects it found
+6. `BUILD_PLAN_v1.md`, the architecture, data model and phases
+7. `OPEN_DECISIONS.md`, what is still unanswered
+8. `ALFRED_spec.md`, the agent, specified and not started
 
 `learning_while_building_inbetween.md` and `PM_translations_inbetween.md` are kept up to
 date as work happens, in plain language. Keep adding to them.
@@ -117,12 +123,30 @@ A fresh session should not have to rediscover these. Every one cost real time.
 - **`demo_v0.html` is frozen and holds a corrupt asset.** The YC logo was a truncated
   PNG in the reference, so the integrity check was preserving a broken image. Deliberate
   divergences go in `REPAIRED` in `checks/logo_integrity.py` with a reason.
+- **A viewport unit inside a max-width container will overflow it.** `.welcome-grid` sized
+  a column at `54vw` inside a box capped at 1040px. On a wide screen that column was wider
+  than the whole box, so the other one collapsed to one word per line. Size grid tracks in
+  fractions of the container.
+- **Torch and jobspy fight over import order, and the loser aborts the process.** Loading
+  the embedding model while pytest was still collecting put torch ahead of jobspy, and the
+  run died inside `tls_client` with `0x80000003`, no traceback, and a different victim on
+  every shuffle. `conftest.py` imports jobspy at module level for the same reason
+  `_warm_imports` does it at startup. Never call `embeddings.available()` in a
+  collection-time decorator.
+- **A chunk is an outcome, and an outcome does not say what the company sold.** Reading a
+  person's domains from their chunks returned nothing at all for a real CV. The line that
+  says it is the header. Read the whole document.
+- **Saving a field is not the same as applying it.** Typing "fintech" into Rather not
+  stored the answer and left every score untouched, because only the chips called
+  `rescore_needed`. Anything that feeds a stored decision has to trigger the recompute.
 
 ## 6. Open items
 
 ### Waiting on Abhinav
-- **The next round of fixes.** He has more, not yet described. Ask for them before
-  starting anything else.
+- **The domains read from his CV.** `fintech` and `healthtech` are honest reads, from real
+  lines about payments work and pharma clients, but they are one-off projects rather than
+  domains he works in. The "Worked in" field on Profile is the control. His edit, not ours.
+- **The next round of fixes.** Ask before starting anything else.
 
 ### Known, not fixed
 - **The welcome video is off brand.** It still shows the old product name, an em dash,

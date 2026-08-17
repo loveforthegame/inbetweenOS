@@ -463,6 +463,10 @@ async function obConnections() {
 function allowNext() {
   const next = document.getElementById('ob-next');
   if (next) { next.disabled = false; next.style.opacity = '1'; }
+  // Once Claude has answered there is nothing to continue without, and leaving the offer
+  // on screen invites someone to opt out of something that already works.
+  const skip = document.getElementById('brain-skip');
+  if (skip && !brainSkipped) skip.innerHTML = '';
 }
 
 async function runBrainCheck(inOnboarding) {
@@ -652,6 +656,13 @@ async function obScan() {
     } else if (r.status === 'empty' || !r.fetched) {
       el.innerHTML = 'nothing found';
       el.style.opacity = '.6';
+    } else if (r.status === 'partial') {
+      // Some of the boards in this group refused, or the search was cut short. A green
+      // tick here said every board answered on a run where two of four did not, which is
+      // the same badge that lied about the brain in round 1.
+      el.innerHTML = r.fetched + ' found, some boards did not answer';
+      el.style.color = 'var(--pink)';
+      el.title = r.error || '';
     } else {
       el.innerHTML = CHK + ' ' + r.fetched + ' found';
       el.classList.add('done');

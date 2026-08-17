@@ -47,13 +47,25 @@ def as_dict(p: CandidateProfile) -> dict[str, Any]:
 
 
 def domains_read(db: Session, user_id: str) -> list[str]:
-    """The kinds of company read out of their own work chunks. Shown as a suggestion, not
-    saved: what they type wins over what we read."""
+    """The kinds of company read out of the user's own CV. A suggestion, never saved:
+    what they type wins over what we read.
+
+    The whole CV, not the chunks. A chunk is an outcome, "lifted trial to paid conversion
+    from 29% to 36%", and outcomes do not say what the company sold. The line that does is
+    the header, "AI content generation SaaS for SMBs and e-commerce brands", and it is in
+    the document but never in a chunk. Reading chunks returned nothing at all for a real
+    CV, so the whole domain factor sat unavailable for the person it was built for.
+
+    It is also the more symmetric read: the job side gets the whole ad, so the person side
+    gets the whole CV.
+    """
     from app.ingestion import domains as domains_mod
 
-    text = " ".join(
-        f"{c.title} {c.body}" for c in list_chunks(db, user_id) if c.kind == "work"
-    )
+    tpl = current_template(db, user_id)
+    text = (tpl.raw_text if tpl else "") or ""
+    if not text.strip():
+        # No upload yet. Their typed chunks are all there is.
+        text = " ".join(f"{c.title} {c.body}" for c in list_chunks(db, user_id) if c.kind == "work")
     return domains_mod.read(text)
 
 
@@ -61,6 +73,11 @@ EDITABLE = (
     "name", "email", "college", "experience_band", "role_families",
     "domains", "domains_avoid", "avatar",
 )
+
+# Editing one of these changes what every stored score means. Editing a name does not.
+# Without this, typing "fintech" into Rather not saved the answer and changed nothing on
+# screen, which reads as a control that does not work.
+SCORING_FIELDS = frozenset({"experience_band", "role_families", "domains", "domains_avoid"})
 
 
 def update(db: Session, user_id: str, patch: dict[str, Any]) -> CandidateProfile:
@@ -80,6 +97,13 @@ def update(db: Session, user_id: str, patch: dict[str, Any]) -> CandidateProfile
     if changed:
         db.flush()
         audit.record(db, user_id, "profile.update", subject="profile", detail=changed)
+        if SCORING_FIELDS & set(changed):
+            # Same rule the chips already follow: nothing on a screen may be a decision
+            # computed against criteria the user has since edited. Imported here because
+            # scoring_svc reads this module.
+            from app.services import scoring_svc
+
+            scoring_svc.score_all(db, user_id)
     return p
 
 

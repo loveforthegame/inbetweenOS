@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Job, JobRequirement, KbChunk, Match, utcnow
-from app.ingestion import cities, domains, role_family, seniority
+from app.ingestion import cities, role_family, seniority
 from app.scoring import explain, formula
 from app.services import embeddings, preferences, profile as profile_svc
 
@@ -70,15 +70,15 @@ def who_they_are(db: Session, user_id: str) -> dict[str, Any]:
         if fam:
             evidence.append(c.title)
 
-    work_text = " ".join(f"{c.title} {c.body}" for c in chunks if c.kind == "work")
     stored = list(getattr(prof, "domains", None) or [])
     return {
         "families": families,
         "role_evidence": evidence[:3],
         "band": seniority.parse_band(prof.experience_band or ""),
         # What they typed wins over what we read. Their CV is evidence, their answer is
-        # the answer.
-        "domains": stored or domains.read(work_text),
+        # the answer. One implementation of the read, shared with the Profile screen, so
+        # the score can never be computed against domains the screen does not show.
+        "domains": stored or profile_svc.domains_read(db, user_id),
         "avoid": list(getattr(prof, "domains_avoid", None) or []),
     }
 

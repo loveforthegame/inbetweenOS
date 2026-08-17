@@ -108,3 +108,20 @@
 - **Cache busting** , making the browser fetch the app again instead of reusing yesterday's copy. Without it an update can be invisible.
 - **Domain verification** , guessing a company's website and checking something answers before offering an address built from it. Any answer counts, including a refusal, because a refusal still proves the site is there.
 - **House style, enforced in code** , every string the app writes is trimmed and stripped of em dashes by the same two functions, because a rule stated in a prompt gets ignored about a third of the time.
+
+## v1.2.0, the four fixes (2026-08-17)
+
+- **Default list vs supported list** , two different things. LinkedIn was on the list of boards the code *can* read and missing from the list it *does* read. Everything downstream was already built for it, waiting for rows that never came.
+- **Query plan** , the set of searches one hunt runs, one per phrase per city. Six phrases across three cities is eighteen round trips, so it is capped at ten and the app says how many it skipped. A search that stopped early must not look like a finished one.
+- **Fetch window** , how far back the app asks the boards to look. Matching it to your freshness filter means the limited number of results it can pull are all results you might actually want.
+- **Soft cap** , a limit the product chooses rather than one the technology forces. Ten facts per CV upload, because ten is what a person will read and check. Typing your own is unlimited.
+- **Fit score, rebuilt** , five factors: is this your kind of role at your level (25), can you do what it asks (25), does it look like the work you have done (20), is it your kind of company (15), does it match your filters (15). Word-counting is gone.
+- **Three ways to match a skill** , the words are there, the words are there spelled differently, or the meaning is there. The third scores less than the first two, because "close in meaning" is weaker evidence than the words being present.
+- **Semantic threshold** , the number above which two pieces of text count as being about the same thing. It is 0.58, and it is measured rather than picked: a test lists things that should match and things that should not, and fails if the number stops separating them.
+- **Symmetric reading** , the app reads your CV with the same code it reads a job advert. Otherwise you get judged against a standard your own history could not meet.
+- **Calibration fixture** , six example pairings marked good or bad by hand, with the app required to score every good one above 70, every bad one below 45, and to keep a 25 point gap between the two groups. It is how "the scores are better now" becomes a claim you can check rather than one you have to trust.
+- **Preference vs filter** , "rather not fintech" lowers a score by 20 points and leaves the job in your queue. "No consulting" removes it. The first is an opinion, the second is a rule, and the app keeps them apart.
+- **Connection check** , one real call to Claude that asks it to say hello. The only thing allowed to turn the badge green, because "the program is installed" and "the program works" are different claims.
+- **Failure classification** , sorting an error into a kind so the screen can offer the next step. "Not signed in" and "your key was rejected" look almost identical in the text and mean opposite things. Anything the app cannot name shows the real error rather than a guess.
+- **Secret at rest** , an API key you paste is written to a file next to your database, not into the database. The export button hands your database to someone else, and a key must not travel with it.
+- **Findings live in** `QA_ROUND3_findings.md`, with the seven defects the round found and how each was proved fixed.

@@ -64,10 +64,12 @@ function sourcesHTML(sources, lastHunt) {
         : s.status === 'failed' ? esc(s.error || 'did not answer')
         : s.status === 'partial' ? `${s.found} kept, ${esc(s.error || 'one board did not answer')}`
         : s.status === 'never' ? 'not run yet' : `${s.found} kept`;
+      // Name on its own line, reason underneath. Both sat side by side until the reason
+      // grew to "no answer from glassdoor, naukri. 8 more searches not run", which
+      // wrapped over the top of the board name and made the row unreadable.
       return `<div class="src-row" title="${esc(detail)}">
-        ${s.logos.map((l) => logoImg(l)).join('')}
-        <span style="flex:1;min-width:0">${esc(s.name.split(' · ')[0])}${s.logos.length > 1 ? '' : ''}</span>
-        <span style="font-size:10px;opacity:.65">${esc(detail)}</span>
+        <span class="icons">${s.logos.map((l) => logoImg(l)).join('')}</span>
+        <span class="t"><b>${esc(s.name.split(' · ')[0])}</b><small>${esc(detail)}</small></span>
         <span class="dot" style="background:${dot}"></span>
       </div>`;
     }).join('')}`;

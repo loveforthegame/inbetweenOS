@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 
+from sqlalchemy import select
+
 # Aliased: `client` is the name of the HTTP test fixture in conftest, and a test
 # that needs both would otherwise shadow one with the other.
 from app.ai import client as ai_client
@@ -287,11 +289,64 @@ class TestTheDomainReadIsSymmetric:
         assert domains.read("Quota ownership and Salesforce CRM discipline.") == []
         assert "b2b-saas" in domains.read("We sell a CRM platform to enterprises.")
 
+    def test_the_read_uses_the_whole_cv_not_the_chunks(self, db):
+        """A chunk is an outcome. Outcomes never say what the company sold, so reading
+        chunks returned nothing at all for a real CV and the factor sat unavailable for
+        the person it was built for. The header line is where it says."""
+        from app.db.models import ResumeTemplate
+        from app.services import profile as profile_svc
+
+        profile_svc.add_chunk(
+            db, "local", title="Lifted trial to paid from 29% to 36%",
+            body="Pre-generated posts at signup so people could judge the output.",
+            embed=False,
+        )
+        assert profile_svc.domains_read(db, "local") == []
+
+        db.add(ResumeTemplate(
+            user_id="local", filename="cv.pdf", path="x",
+            raw_text="Product Manager, 3 years across AI SaaS, B2B recruitment and "
+                     "e-commerce brands.",
+        ))
+        db.flush()
+        got = profile_svc.domains_read(db, "local")
+        assert "b2b-saas" in got and "ecommerce" in got
+
     def test_what_the_user_typed_parses_to_the_same_keys(self):
         from app.ingestion import domains
 
         assert domains.parse_list("B2B SaaS · fintech") == ["b2b-saas", "fintech"]
         assert domains.parse_list("b2b-saas") == ["b2b-saas"]
+
+    def test_editing_a_scoring_field_rescores_and_a_name_does_not(self, db):
+        """Typing fintech into Rather not saved the answer and left every score exactly
+        where it was, which reads as a control that does nothing."""
+        from app.db.models import Job, Match
+        from app.services import profile as profile_svc
+
+        profile_svc.update(db, "local", {"experience_band": "2-4 years", "role_families": ["product"]})
+        profile_svc.add_chunk(
+            db, "local", title="PM at a fintech", body="Owned payments and checkout.", embed=False
+        )
+        db.add(Job(
+            user_id="local", title="Product Manager, Payments", company_name="PayCo",
+            source="linkedin", source_url="https://x/1", dedupe_key="k1",
+            description="A fintech building payments and UPI.", role_family="product",
+            years_min=2, years_max=4,
+        ))
+        db.flush()
+
+        from app.services import scoring_svc
+
+        scoring_svc.score_all(db, "local")
+        before = db.scalar(select(Match).where(Match.user_id == "local")).score
+
+        profile_svc.update(db, "local", {"name": "Someone Else"})
+        assert db.scalar(select(Match).where(Match.user_id == "local")).score == before
+
+        profile_svc.update(db, "local", {"domains_avoid": ["fintech"]})
+        after = db.scalar(select(Match).where(Match.user_id == "local")).score
+        assert after < before, "avoiding the job's domain must move the score"
 
     def test_an_avoided_domain_lowers_the_score_and_does_not_hide_the_job(self):
         from app.scoring import formula
