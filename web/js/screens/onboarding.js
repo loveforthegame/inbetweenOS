@@ -6,8 +6,8 @@ import { LOGOS } from '../assets/logos.js';
 import { buildSwatches, paintAvatars } from '../components/avatar.js';
 import { inkHeading, mountInk, unmountAllInk } from '../components/ink.js';
 import { rm } from '../components/motion.js';
-import { errorHTML, esc, loadingHTML, switchHTML, toast, wireSwitches } from '../components/ui.js';
-import { finishOnboarding, refreshIdentity } from '../app.js';
+import { copyText, errorHTML, esc, loadingHTML, switchHTML, toast, wireSwitches } from '../components/ui.js';
+import { finishOnboarding, refreshBrainStrip, refreshIdentity } from '../app.js';
 
 const OB = () => document.getElementById('ob-stage');
 const CHK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
@@ -167,7 +167,7 @@ async function obProfile() {
       <div class="field"><label>College</label><input id="f-college" value="${esc(p.college)}" placeholder="where you studied"><small>used to find alumni at target companies</small></div>
     </div>
     <p class="ob-note" id="prof-err"></p>
-    ${nav(true, 'Next, your knowledge base')}</div>`;
+    ${nav(true, 'Next, your connections')}</div>`;
   buildSwatches(OB());
   paintAvatars(OB());
   mountInk('ob-ink-canvas');
@@ -188,7 +188,7 @@ async function obProfile() {
       avatar: getAvatar(),
     });
     await refreshIdentity();
-    await step(obKB);
+    await step(obConnections);
   });
 }
 
@@ -202,13 +202,17 @@ function savedChunksHTML(chunks) {
     <button data-forget="${c.id}">remove</button></div>`).join('');
 }
 
-// --------------------------------------------------------------------------- 2 kb
+// --------------------------------------------------------------------------- 3 kb
+//
+// Third, not second. Reading a CV is a Claude call, and this step used to run before the
+// screen that introduces Claude, so a first run with no brain uploaded a CV, got an
+// apology, and only then learned a brain existed.
 
 async function obKB() {
   unmountAllInk();
   const p = await api.get('/api/profile');
   const saved = p.chunk_count ? await api.get('/api/profile/chunks') : { chunks: [] };
-  OB().innerHTML = `<div class="ob-frame"><div class="ob-step">2 of 5 · Knowledge base</div>
+  OB().innerHTML = `<div class="ob-frame"><div class="ob-step">3 of 5 · Knowledge base</div>
     ${inkHeading('Drop your CV. Review what it found.')}
     <p>It parses your documents into fact-chunks. You edit or remove each one before anything is saved. Resumes can only ever use what survives your review. This file also becomes the template your generated CVs mirror, so they come out looking like yours.</p>
     <div id="parse-zone">
@@ -222,7 +226,7 @@ async function obKB() {
     </div>
     <p class="ob-note" id="kb-count">${p.chunk_count} chunk${p.chunk_count === 1 ? '' : 's'} saved so far.</p>
     <div id="kb-saved">${savedChunksHTML(saved.chunks)}</div>
-    ${nav(true, p.chunk_count ? 'Next, your connections' : 'Skip for now, add later')}</div>`;
+    ${nav(true, p.chunk_count ? 'Next, your goal' : 'Skip for now, add later')}</div>`;
   mountInk('ob-ink-canvas');
 
   const file = document.getElementById('ob-file');
@@ -253,7 +257,7 @@ async function obKB() {
       obKB();
     } catch (err) { toast(err.message); }
   };
-  wireNav(() => step(obProfile), () => step(obConnections));
+  wireNav(() => step(obConnections), () => step(obGoal));
 }
 
 async function obParse(f) {
@@ -303,35 +307,183 @@ export function brainTone(b) {
   return b.verified === true ? 'good' : 'info';
 }
 
-// --------------------------------------------------------------------------- 3 connections
+// The two ways to get a brain. Written for someone who has never opened a terminal, and
+// each step is ticked off when it is already done, so nobody is told to install Node
+// twice.
+function cmdRow(text) {
+  return `<div class="cmd"><code>${esc(text)}</code>
+    <button class="btn btn-ghost" data-copy="${esc(text)}">copy</button></div>`;
+}
+
+function installCardsHTML(b) {
+  return `<div class="brain-cards">
+    <div class="brain-card">
+      <b>Use the Claude you already pay for</b>
+      <small>Free with Claude Pro or Max. No key, and no second bill.</small>
+      <ol>
+        <li class="${b.node_found ? 'done' : ''}">${b.node_found ? CHK : '1.'} Install Node.js
+          ${b.node_found ? '<span class="tag good">already here</span>'
+            : '<a class="btn btn-ghost" href="https://nodejs.org/en/download" target="_blank" rel="noopener">Open the page</a>'}</li>
+        <li class="${b.cli_found ? 'done' : ''}">${b.cli_found ? CHK : '2.'} Install Claude Code
+          ${b.cli_found ? '<span class="tag good">already here</span>' : cmdRow('npm install -g @anthropic-ai/claude-code')}</li>
+        <li>3. Open a terminal, run this, and sign in${cmdRow('claude')}</li>
+      </ol>
+    </div>
+    <div class="brain-card">
+      <b>Use an API key</b>
+      <small>Pay for what you use. Nothing to install.</small>
+      <p><a class="btn btn-ghost" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Get a key</a></p>
+      <div class="addbox open">
+        <input type="password" id="brain-key" placeholder="Paste the key here" aria-label="Anthropic API key">
+        <button class="btn" id="brain-save-key">Save and test</button>
+        <small>It is tested before it is kept, and it is stored on this machine only.</small>
+      </div>
+    </div>
+  </div>`;
+}
+
+export function brainPanelHTML(b, check, inOnboarding) {
+  const ok = check ? check.ok : b.verified === true;
+  const last = check || b.last_check || null;
+
+  let line;
+  if (ok && last && last.ms !== undefined) {
+    line = `Working. Claude answered in ${(last.ms / 1000).toFixed(1)}s. Writing runs on ${esc(b.artifact_model)}.`;
+  } else if (ok) {
+    line = `Working. Writing runs on ${esc(b.artifact_model)}.`;
+  } else if (last && last.error) {
+    line = esc(last.error);
+  } else {
+    line = esc(b.help);
+  }
+
+  const showCards = !ok && (!b.active || (last && ['not_installed', 'key_refused'].includes(last.kind)));
+
+  return `<div class="conn-row">
+    <span class="icons"><span class="tag ${ok ? 'good' : 'warn'}">brain</span></span>
+    <div class="t"><b>Claude · ${esc(b.label)}</b><small>${line}</small></div>
+    <span class="tag ${ok ? 'good' : brainTone(b)}">${ok ? 'working' : brainWord(b)}</span>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
+    <button class="btn" id="brain-check">${ok ? 'Check again' : 'Check it now'}</button>
+    ${b.key_saved ? `<span class="tag plain">key ${esc(b.key_masked)}</span>
+      <button class="btn btn-ghost" id="brain-drop-key">Remove key</button>` : ''}
+  </div>
+  ${showCards ? installCardsHTML(b) : ''}
+  ${!ok && inOnboarding ? `<p class="ob-note">Without a brain: reading your CV, writing your CV, the openers and the coaching all wait. The hunt, the filters, the scores and the search still run.</p>` : ''}`;
+}
+
+export function wireBrainPanel(b, inOnboarding) {
+  const check = document.getElementById('brain-check');
+  if (check) check.onclick = () => runBrainCheck(inOnboarding);
+
+  document.querySelectorAll('[data-copy]').forEach((el) => {
+    el.onclick = async () => {
+      const done = await copyText(el.dataset.copy);
+      toast(done ? 'Copied. Paste it into a terminal.' : 'Could not copy. Select it and copy by hand.');
+    };
+  });
+
+  const save = document.getElementById('brain-save-key');
+  if (save) save.onclick = async () => {
+    const input = document.getElementById('brain-key');
+    const key = input.value.trim();
+    if (!key) { toast('Paste the key first.'); return; }
+    save.disabled = true;
+    try {
+      const out = await api.put('/api/settings/brain/key', { key });
+      const panel = document.getElementById('brain-panel');
+      panel.innerHTML = brainPanelHTML(out.brain, out.check, inOnboarding);
+      wireBrainPanel(out.brain, inOnboarding);
+      if (inOnboarding) allowNext();
+      else refreshBrainStrip();
+      toast('Saved and working.');
+    } catch (err) {
+      save.disabled = false;
+      toast(err.message);
+    }
+  };
+
+  const drop = document.getElementById('brain-drop-key');
+  if (drop) drop.onclick = async () => {
+    const out = await api.del('/api/settings/brain/key');
+    const panel = document.getElementById('brain-panel');
+    panel.innerHTML = brainPanelHTML(out.brain, null, inOnboarding);
+    wireBrainPanel(out.brain, inOnboarding);
+  };
+
+  const skipHost = document.getElementById('brain-skip');
+  if (skipHost && inOnboarding && b.verified !== true) {
+    skipHost.innerHTML = `<button class="btn btn-ghost" id="brain-skip-btn">Continue without it</button>`;
+    document.getElementById('brain-skip-btn').onclick = () => {
+      brainSkipped = true;
+      allowNext();
+      toast('Fine. The writing waits until Claude is connected.');
+    };
+  }
+}
+
+// --------------------------------------------------------------------------- 2 connections
+//
+// Second, so the brain is connected before the CV read on step 3 needs it.
+
+let brainSkipped = false;
 
 async function obConnections() {
   unmountAllInk();
   const s = await api.get('/api/onboarding/state');
   const b = s.brain;
-  OB().innerHTML = `<div class="ob-frame"><div class="ob-step">3 of 5 · Connections</div>
-    ${inkHeading('What it is allowed to reach.')}
-    <p>The brain that writes, the boards it reads, and your inbox. Every one of them is read only. Switch any of them off now or later.</p>
-    <div class="conn-row">
-      <span class="icons"><span class="tag ${b.active ? 'good' : 'warn'}">brain</span></span>
-      <div class="t"><b>Claude · ${esc(b.label)}</b><small>${esc(b.help)}</small></div>
-      <span class="tag ${brainTone(b)}">${brainWord(b)}</span>
-    </div>
+  OB().innerHTML = `<div class="ob-frame"><div class="ob-step">2 of 5 · Connections</div>
+    ${inkHeading('Connect the brain.')}
+    <p>Claude writes every word this app puts your name on. Then the boards it reads and your inbox, all read only. Switch any of them off now or later.</p>
+    <div id="brain-panel">${brainPanelHTML(b, null, true)}</div>
+    <div class="sec" style="margin-top:22px"><span class="sec-h sm">Where it looks for jobs</span></div>
     ${s.sources.map((src) => `<div class="conn-row">
       <span class="icons">${src.logos.map((l) => (LOGOS[l] ? `<img class="lg" src="${LOGOS[l]}" alt="">` : '')).join('')}</span>
       <div class="t"><b>${esc(src.name)}</b><small>${esc(src.sub)}</small></div>
       ${switchHTML(src.enabled, src.name).replace('<button', `<button data-source="${src.key}"`)}
     </div>`).join('')}
     <div class="conn-note">${CHK}<span>No account here can be written to. It reads, it drafts, you send. That does not change later.</span></div>
-    ${b.active ? '' : `<p class="ob-note">Without a brain, the hunt, the filters, the scores and the search all still work. Only the writing waits.</p>`}
-    ${nav(true, 'Next, your goal')}</div>`;
+    ${nav(true, 'Next, your CV', !brainSkipped)}
+    <div id="brain-skip" style="text-align:right;margin-top:8px"></div></div>`;
   mountInk('ob-ink-canvas');
   wireSwitches(OB(), async (el, on) => {
     if (!el.dataset.source) return;
     try { await api.patch('/api/settings/sources', { source: el.dataset.source, enabled: on }); }
     catch (err) { el.classList.toggle('on', !on); toast(err.message); }
   });
-  wireNav(() => step(obKB), () => step(obGoal));
+  wireNav(() => step(obProfile), () => step(obKB));
+  wireBrainPanel(b, true);
+  // A backend was found, so ask it to say hello without making anyone press a button.
+  // Most people who already have Claude Code never read the rest of this panel.
+  if (b.active && b.verified !== true) runBrainCheck(true);
+  else if (b.verified === true) allowNext();
+}
+
+function allowNext() {
+  const next = document.getElementById('ob-next');
+  if (next) { next.disabled = false; next.style.opacity = '1'; }
+}
+
+async function runBrainCheck(inOnboarding) {
+  const panel = document.getElementById('brain-panel');
+  if (!panel) return;
+  panel.innerHTML = loadingHTML('Asking Claude to say hello');
+  let out;
+  try {
+    out = await api.post('/api/settings/brain/check', {});
+  } catch (err) {
+    panel.innerHTML = errorHTML(err.message, 'brain-retry');
+    const r = document.getElementById('brain-retry');
+    if (r) r.onclick = () => runBrainCheck(inOnboarding);
+    return;
+  }
+  panel.innerHTML = brainPanelHTML(out.brain, out.check, inOnboarding);
+  wireBrainPanel(out.brain, inOnboarding);
+  if (out.check.ok && inOnboarding) allowNext();
+  // The strip says "no brain connected". If one just answered, it must go away without a
+  // reload, or the app contradicts the panel the user is looking at.
+  if (!inOnboarding) refreshBrainStrip();
 }
 
 // --------------------------------------------------------------------------- 4 goal
@@ -433,7 +585,7 @@ async function obGoal() {
     note.textContent = 'That is how it read you. Tap the cross on any chip to fix it.';
   }
 
-  wireNav(() => step(obConnections), async () => {
+  wireNav(() => step(obKB), async () => {
     await api.put('/api/chips', { sentence: draft.sentence, chips: draft.chips });
     await step(obScan);
   });
@@ -517,7 +669,9 @@ export function startOnboarding(state) {
   // to land back on the welcome video, with the profile, the chunks, the chips and a
   // completed hunt all already saved on disk.
   if (!state || !state.has_profile) { obWelcome(); return; }
-  if (!state.has_chunks) { step(obKB); return; }
+  // Connections comes before the knowledge base now, so someone who stopped after the
+  // profile lands on the brain, which is what the next step needs.
+  if (!state.has_chunks) { step(obConnections); return; }
   if (!state.has_chips) { step(obGoal); return; }
   step(obScan);
 }

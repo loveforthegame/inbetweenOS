@@ -29,6 +29,29 @@ export async function refreshIdentity() {
   return p;
 }
 
+// Shown when NOTHING was found: no claude command, no key. Deliberately not shown for
+// "found but not called yet", because the result of a check lives in the process and a
+// restart clears it, so an amber bar after every restart would be crying wolf.
+// ponytail: the ceiling is that a backend which is present but broken says nothing here
+// until you open Settings. The upgrade path is storing the last check result on disk.
+export async function refreshBrainStrip() {
+  const host = document.getElementById('brain-strip');
+  if (!host) return;
+  let brain;
+  try {
+    brain = (await api.get('/api/settings')).brain;
+  } catch { return; }
+  if (brain.active) { host.innerHTML = ''; return; }
+  host.innerHTML = `<div class="brain-strip">
+    <b>No brain connected.</b>
+    <span>Writing is off. The hunt, the filters and the scores still run.</span>
+    <span class="grow"></span>
+    <button class="btn" id="brain-strip-go">Connect Claude</button></div>`;
+  document.getElementById('brain-strip-go').onclick = () => {
+    location.hash = '#/settings';
+  };
+}
+
 export function enterApp() {
   document.getElementById('ob').classList.remove('on');
   document.getElementById('app').classList.add('on');
@@ -85,6 +108,7 @@ async function boot() {
       return;
     }
     await startRouter();
+    refreshBrainStrip();
   } catch (err) {
     clearTimeout(watchdog);
     document.getElementById('app').classList.add('on');
@@ -108,6 +132,7 @@ export async function finishOnboarding() {
   // flashed it at the user).
   history.replaceState(null, '', '#/today');
   await startRouter();
+  refreshBrainStrip();
 }
 
 boot();

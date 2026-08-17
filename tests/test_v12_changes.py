@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import json
 
-from app.ai import client, parse
+# Aliased: `client` is the name of the HTTP test fixture in conftest, and a test
+# that needs both would otherwise shadow one with the other.
+from app.ai import client as ai_client
+from app.ai import parse
 
 
 class TestAnUploadProposesAtMostTen:
@@ -24,7 +27,7 @@ class TestAnUploadProposesAtMostTen:
         def fake(task, prompt, *, system="", max_tokens=2000, timeout=180, model=None):
             return json.dumps({"chunks": chunks}), "claude-sonnet-5"
 
-        monkeypatch.setattr(client, "complete", fake)
+        monkeypatch.setattr(ai_client, "complete", fake)
         return parse.parse_cv(source)
 
     def test_a_generous_model_is_cut_to_ten(self, monkeypatch):
@@ -46,7 +49,7 @@ class TestAnUploadProposesAtMostTen:
             seen["prompt"] = prompt
             return json.dumps({"chunks": []}), "m"
 
-        monkeypatch.setattr(client, "complete", fake)
+        monkeypatch.setattr(ai_client, "complete", fake)
         parse.parse_cv("a cv")
         assert f"at most {parse.MAX_FETCHED_CHUNKS} chunks" in seen["prompt"]
 
@@ -63,7 +66,7 @@ class TestAnUploadProposesAtMostTen:
         def fake(task, prompt, *, system="", max_tokens=2000, timeout=180, model=None):
             return json.dumps({"chunks": chunks}), "m"
 
-        monkeypatch.setattr(client, "complete", fake)
+        monkeypatch.setattr(ai_client, "complete", fake)
         r = parse.parse_cv("a cv with no numbers in it")
         # Every kept chunk claims 40%, which the source does not contain, so grounding
         # drops all ten that survived the cap.
@@ -299,6 +302,98 @@ class TestTheDomainReadIsSymmetric:
         assert disliked["fraction"] == 0.0
         # Available either way: the score moves, the job stays in the queue.
         assert liked["available"] and disliked["available"]
+
+
+class TestTheBrainCheckSaysWhatWentWrong:
+    """A first run was never asked to connect Claude. It got one sentence, no
+    instructions, and no way to test. The screen now offers the next move, which means
+    the failure has to be classified rather than pasted."""
+
+    def test_a_sign_in_prompt_is_not_a_bad_key(self):
+        """The CLI says "Invalid API key · Please run /login" when it is simply not
+        signed in. Reading that as a rejected key would send someone to buy one."""
+        assert ai_client._classify_error("Invalid API key · Please run /login") == "not_signed_in"
+
+    def test_a_rejected_key_is_named_as_one(self):
+        assert ai_client._classify_error("authentication_error: invalid x-api-key") == "key_refused"
+        assert ai_client._classify_error("HTTP 401 Unauthorized") == "key_refused"
+
+    def test_a_missing_binary_a_timeout_and_a_limit_are_each_their_own_thing(self):
+        assert ai_client._classify_error("The claude CLI is not on your PATH.") == "not_installed"
+        assert ai_client._classify_error("The Claude CLI took too long and was stopped.") == "timeout"
+        assert ai_client._classify_error("429 rate limit exceeded") == "rate_limited"
+
+    def test_an_unknown_error_is_not_guessed_at(self):
+        assert ai_client._classify_error("something nobody has seen before") == "other"
+
+    def test_every_kind_has_a_sentence(self):
+        kinds = {k for k, _ in ai_client._FAILURE_KINDS} | {"other"}
+        assert kinds == set(ai_client.FAILURE_HELP)
+
+    def test_the_hello_call_never_runs_on_the_artifact_model(self):
+        """Hard rule 8 routes anything carrying the user's name to the big model. A hello
+        is not that, and paying opus prices to hear "ok" is silly."""
+        assert "connection_check" not in ai_client.ARTIFACT_TASKS
+
+    def test_no_backend_reports_it_and_does_not_crash(self, client):
+        r = client.post("/api/settings/brain/check")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["check"]["ok"] is False
+        assert body["check"]["kind"] == "not_installed"
+        assert body["brain"]["active"] is False
+        assert body["check"]["error"]
+
+
+class TestAPastedKeyIsTestedBeforeItIsKept:
+    """A key saved and then refused on the first real call is worse than no key, because
+    the screen says connected."""
+
+    def test_a_key_that_does_not_work_is_not_saved(self, client, home):
+        from app.services import secrets
+
+        r = client.put("/api/settings/brain/key", json={"key": "sk-ant-nope"})
+        assert r.status_code == 422
+        assert secrets.get_api_key() == ""
+
+    def test_an_empty_key_is_refused_plainly(self, client):
+        r = client.put("/api/settings/brain/key", json={"key": "   "})
+        assert r.status_code == 422
+        assert "Paste the key" in r.json()["detail"]
+
+    def test_a_stored_key_round_trips_and_is_masked(self, home):
+        from app.services import secrets
+
+        secrets.set_api_key("sk-ant-api03-abcdefghijklmnop")
+        assert secrets.get_api_key() == "sk-ant-api03-abcdefghijklmnop"
+        assert secrets.masked() == "sk-ant-...mnop"
+        assert "abcdefghij" not in secrets.masked()
+        assert secrets.clear_api_key() is True
+        assert secrets.get_api_key() == ""
+
+    def test_the_environment_beats_the_file(self, home, monkeypatch):
+        from app.services import secrets
+
+        secrets.set_api_key("from-the-file")
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "from-the-shell")
+        assert ai_client.api_key() == "from-the-shell"
+        monkeypatch.delenv("ANTHROPIC_API_KEY")
+        assert ai_client.api_key() == "from-the-file"
+
+    def test_the_key_is_not_in_an_export(self, client, home):
+        """The whole reason it is a file and not a table. An export is a thing people
+        hand to someone else."""
+        from app.services import secrets
+
+        secrets.set_api_key("sk-ant-secret-value-here")
+        body = client.get("/api/settings/export").text
+        assert "sk-ant-secret-value-here" not in body
+
+    def test_a_corrupt_secrets_file_does_not_stop_the_app(self, home):
+        from app.services import secrets
+
+        (home / "secrets.json").write_text("{not json", encoding="utf-8")
+        assert secrets.get_api_key() == ""
 
 
 class TestSilentBoardsAccumulateAcrossAHunt:

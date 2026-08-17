@@ -91,7 +91,29 @@
 .chunk.gone{display:none}
 .lib-empty{font-size:11.5px;opacity:.7;padding:18px 12px}
 
-/* Onboarding step 3, connections. Read-only reach stated where it is granted, not buried. */
+/* Getting a brain. Two cards, and commands a person can copy rather than retype. */
+.brain-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.brain-card{border:1.5px solid var(--ink);border-radius:var(--r-card);padding:14px;
+  background:var(--card);box-shadow:var(--shadow-card)}
+.brain-card>b{font-size:11.5px;display:block}
+.brain-card>small{font-size:10.5px;opacity:.65;display:block;margin-top:3px}
+.brain-card ol{list-style:none;margin:11px 0 0;padding:0;font-size:11px}
+.brain-card li{padding:7px 0;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.brain-card li+li{border-top:1.5px dashed var(--ink)}
+.brain-card li.done{opacity:.55}
+.brain-card p{margin:11px 0 0}
+.cmd{display:flex;align-items:center;gap:8px;width:100%;margin-top:6px;
+  border:1.5px dashed var(--ink);border-radius:var(--r-row);padding:6px 9px}
+.cmd code{font-family:var(--font);font-size:10.5px;flex:1;min-width:0;overflow-x:auto;white-space:nowrap}
+@media (max-width:720px){.brain-cards{grid-template-columns:1fr}}
+
+/* A brain that was never found, said on every screen until it is. */
+.brain-strip{display:flex;align-items:center;gap:10px;font-size:11px;
+  border:1.5px solid var(--ink);border-left:5px solid var(--pink);border-radius:var(--r-row);
+  padding:9px 12px;margin-bottom:16px;background:var(--card)}
+.brain-strip .grow{flex:1}
+
+/* Onboarding step 2, connections. Read-only reach stated where it is granted, not buried. */
 .conn-row{display:flex;align-items:center;gap:11px;padding:11px 0;font-size:11.5px}
 .conn-row+.conn-row{border-top:1.5px dashed var(--ink)}
 .conn-row .icons{display:flex;gap:4px}

@@ -4,7 +4,7 @@
 import { api } from '../api.js';
 import { LOGOS } from '../assets/logos.js';
 import { errorHTML, esc, loadingHTML, switchHTML, toast, wireSwitches } from '../components/ui.js';
-import { brainTone, brainWord } from './onboarding.js';
+import { brainPanelHTML, wireBrainPanel } from './onboarding.js';
 
 let data = null;
 
@@ -65,10 +65,7 @@ function screen(d) {
     </div>
 
     <div class="sec" style="margin-top:36px"><span class="sec-h">The brain</span></div>
-    <div class="srow">
-      <div class="t"><b>Claude</b><small>${esc(b.help)}${b.verified === false && b.checked ? ` · last call failed: ${esc(b.checked)}` : ''}</small></div>
-      <span class="tag ${brainTone(b)}">${esc(b.label)} · ${brainWord(b)}</span>
-    </div>
+    <div id="brain-panel">${brainPanelHTML(b, null, false)}</div>
     <div class="srow">
       <div class="t"><b>Models</b><small>everything carrying your name runs on ${esc(b.artifact_model)}, the rest on ${esc(b.base_model)}</small></div>
       <span class="tag plain">hard rule 8</span>
@@ -123,6 +120,9 @@ export async function renderSettings() {
     return;
   }
   host.innerHTML = screen(data);
+  // No call is spent opening this screen. The panel prints the last check and its button
+  // is the only thing that asks Claude anything.
+  wireBrainPanel(data.brain, false);
 
   wireSwitches(host, async (el, on) => {
     try {

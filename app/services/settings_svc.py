@@ -150,7 +150,10 @@ def brain_status() -> dict[str, Any]:
     every call was failing, so the label now says what was actually checked and
     `verified` carries the result of the last real call.
     """
+    import shutil
+
     from app.ai import client
+    from app.services import secrets
 
     backend = client.detect_backend()
     return {
@@ -162,4 +165,11 @@ def brain_status() -> dict[str, Any]:
         "base_model": get_settings().model_base,
         "artifact_model": get_settings().model_artifact,
         "help": client.BACKEND_HELP[backend],
+        # What the install card ticks off, so nobody is told to install something they
+        # already have.
+        "cli_found": shutil.which("claude") is not None,
+        "node_found": shutil.which("node") is not None,
+        "key_saved": bool(secrets.masked()),
+        "key_masked": secrets.masked(),
+        "last_check": dict(client.LAST_CHECK),
     }

@@ -45,6 +45,10 @@ class ToggleIn(BaseModel):
     enabled: bool
 
 
+class ApiKeyIn(BaseModel):
+    key: str
+
+
 class DailyIn(BaseModel):
     enabled: bool
     hour: int | None = None

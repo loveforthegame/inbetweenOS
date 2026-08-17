@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user, db_session
-from app.schemas import CompanyIn, DailyIn, ToggleIn
+from app.schemas import ApiKeyIn, CompanyIn, DailyIn, ToggleIn
 from app.services import hunt, retention, scheduler, settings_svc as svc
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -29,6 +29,51 @@ def read(db: Session = Depends(db_session), user: str = Depends(current_user)):
         "companies": retention.company_summary(db, user),
         "storage": retention.storage_summary(db, user),
     }
+
+
+@router.post("/brain/check")
+def brain_check():
+    """One real call to Claude. The only thing that may turn the badge green."""
+    from app.ai import client
+
+    result = client.check()
+    return {"brain": svc.brain_status(), "check": result}
+
+
+@router.put("/brain/key")
+def save_key(body: ApiKeyIn):
+    """Save a pasted key, but only if it works.
+
+    Testing before keeping it is the point. A key that is saved and then silently refused
+    on the first real call is worse than no key, because the screen says connected.
+    """
+    from app.ai import client
+    from app.services import secrets
+
+    key = (body.key or "").strip()
+    if not key:
+        raise HTTPException(status_code=422, detail="Paste the key first.")
+
+    previous = secrets.get_api_key()
+    secrets.set_api_key(key)
+    result = client.check()
+    if not result["ok"]:
+        # Put back whatever was there. A failed paste must not cost someone the key that
+        # was already working.
+        if previous:
+            secrets.set_api_key(previous)
+        else:
+            secrets.clear_api_key()
+        raise HTTPException(status_code=422, detail=result["error"])
+    return {"brain": svc.brain_status(), "check": result}
+
+
+@router.delete("/brain/key")
+def remove_key():
+    from app.services import secrets
+
+    removed = secrets.clear_api_key()
+    return {"brain": svc.brain_status(), "removed": removed}
 
 
 @router.patch("/sources")
