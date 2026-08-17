@@ -1,6 +1,6 @@
 [project]
 name = "inbetween"
-version = "1.0.0"
+version = "1.1.0"
 description = "A local-first job hunt operating system. It never sends anything. You press every send."
 readme = "README.md"
 requires-python = ">=3.11"

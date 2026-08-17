@@ -8,7 +8,11 @@ Project rules. These stack on top of the global ones and win where they disagree
 tool. It hunts when asked, explains every score, prepares every application, and never
 sends anything.
 
-Read these before changing behaviour: `BUILD_PLAN_v1.md`, `OPEN_DECISIONS.md`,
+**`BUILD_LOG.md` is the current state of the build. Read it first.** Then this file.
+Section 5 of the build log lists the traps this codebase has already fallen into, and
+rediscovering any of them is wasted time.
+
+Read before changing behaviour: `BUILD_PLAN_v1.md`, `OPEN_DECISIONS.md`,
 `ALFRED_spec.md`. `demo_scrapbook.html` is the visual spec and is never served.
 `demo_v0.html` is frozen history and is never edited.
 
