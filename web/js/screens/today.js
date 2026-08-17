@@ -25,6 +25,7 @@ function jobRow(j, i) {
     <div class="t">
       <h4>${esc(j.title)}${j.is_startup ? ' <span class="tag info">startup</span>' : ''}</h4>
       <div class="meta">${esc(j.company)} · ${esc(j.location)} · ${esc(j.pay)} ·
+        <span class="age${j.stale ? ' stale' : ''}">${esc(j.posted || 'date not stated')}</span> ·
         ${logoImg(j.source_logo)}
         <a href="${esc(j.source_url)}" target="_blank" rel="noopener" data-stop>${esc(j.source)} ↗</a>
         ${j.apply_url ? `<a href="${esc(j.apply_url)}" target="_blank" rel="noopener" data-stop>apply ↗</a>` : ''}
@@ -54,8 +55,15 @@ function sourcesHTML(sources, lastHunt) {
   return `<span class="sec-h sm">Sources</span>
     <div class="lib-sub" style="margin:6px 0 8px">${when ? `last hunt ${esc(when)}` : 'never hunted'}</div>
     ${sources.map((s) => {
-      const dot = s.status === 'failed' ? 'var(--pink)' : s.status === 'never' ? 'rgba(26,26,26,.2)' : 'var(--teal)';
-      const detail = !s.enabled ? 'off' : s.status === 'failed' ? esc(s.error || 'did not answer') : s.status === 'never' ? 'not run yet' : `${s.found} kept`;
+      // A green dot has to mean every board in the group answered. A group where one
+      // refused reads amber and says which one, rather than showing a kept count.
+      const dot = s.status === 'failed' ? 'var(--pink)'
+        : s.status === 'partial' ? 'var(--yellow)'
+        : s.status === 'never' ? 'rgba(26,26,26,.2)' : 'var(--teal)';
+      const detail = !s.enabled ? 'off'
+        : s.status === 'failed' ? esc(s.error || 'did not answer')
+        : s.status === 'partial' ? `${s.found} kept, ${esc(s.error || 'one board did not answer')}`
+        : s.status === 'never' ? 'not run yet' : `${s.found} kept`;
       return `<div class="src-row" title="${esc(detail)}">
         ${s.logos.map((l) => logoImg(l)).join('')}
         <span style="flex:1;min-width:0">${esc(s.name.split(' · ')[0])}${s.logos.length > 1 ? '' : ''}</span>
@@ -72,7 +80,7 @@ function shell(d) {
       <div class="cmd card">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l1.7 4.3L18 10l-4.3 1.7L12 16l-1.7-4.3L6 10l4.3-1.7z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg>
         <input type="text" id="cmd-input" aria-label="Tell it what to hunt"
-          placeholder='Tell it what to hunt: "product roles in Bangalore, 25L+, no service companies"'>
+          placeholder='What are you hunting? Say it plainly.'>
         <button class="btn btn-hero" id="cmd-compile">Compile</button>
       </div>
       <p class="cmd-note">Your sentence becomes editable chips before anything runs. Nothing executes invisibly.</p>
@@ -101,13 +109,13 @@ function shell(d) {
       <div id="queue"></div>
 
       <details class="drawer" id="filtered-drawer">
-        <summary><span class="caretmark">›</span> Show filtered (<span id="filtered-n">${d.counts.filtered}</span>), with reasons</summary>
+        <summary><span class="caretmark">›</span> Show <span id="filtered-n">${d.counts.filtered}</span> filtered, with reasons</summary>
         <div class="drawer-body" id="filtered-body">${filteredHTML(d.filtered)}</div>
       </details>
     </div>
 
     <aside class="rail">
-      <div class="card">
+      <div class="card slate">
         <span class="sec-h sm">This morning</span>
         <div class="digest" id="brief">
           <div class="av js-av" data-size="38" data-blink="1"></div>

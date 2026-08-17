@@ -1,4 +1,4 @@
-# QA round 1 — full run findings
+# QA round 1, full run findings
 
 **Date:** 2026-08-17
 **Build:** commit `3641638` plus the logo change, run on Windows 11, Python 3.12, Claude Code CLI backend, both optional extras installed (`embeddings`, `aggregators`).
@@ -115,7 +115,7 @@ First navigation to the app after startup produced a blank cream page. No page e
 For a product whose entire first impression is one local URL, a blank page with no error and no retry is the worst possible failure.
 
 ### H8. The brain says CONNECTED without ever testing a call
-Onboarding step 3 shows **Claude · Claude Code CLI — CONNECTED** in green. The check only confirms the binary exists on PATH. During this run one real call failed with `'project' is not recognized as an internal or external command`, which is cmd.exe reading a shell metacharacter out of an argument. Intermittent, seen once, not the cause of B1, but it proves the badge is asserting something it never verified.
+Onboarding step 3 shows **Claude · Claude Code CLI, CONNECTED** in green. The check only confirms the binary exists on PATH. During this run one real call failed with `'project' is not recognized as an internal or external command`, which is cmd.exe reading a shell metacharacter out of an argument. Intermittent, seen once, not the cause of B1, but it proves the badge is asserting something it never verified.
 
 ---
 
@@ -146,7 +146,7 @@ Both are plain text inputs. "3 years" was accepted against a placeholder of "2-5
 Adding a chunk updates a counter ("3 chunks saved so far") and nothing else. You cannot see, edit, or remove what you just saved without leaving onboarding.
 
 ### M7. The welcome video is off-brand and contradicts the product
-The hero video still carries the old product name, an em dash, and the line **"EVERY BOARD, EVERY MORNING — FILTERED, WITH REASONS"**. Hunting is on-demand by default now, so the first sentence a new user reads is untrue. It is rendered pixels, so the rename does not reach it; the promo needs a re-render.
+The hero video still carries the old product name, an em dash, and the line **"EVERY BOARD, EVERY MORNING, FILTERED, WITH REASONS"**. Hunting is on-demand by default now, so the first sentence a new user reads is untrue. It is rendered pixels, so the rename does not reach it; the promo needs a re-render.
 
 ### M8. Small ones
 - The Y Combinator logo in the sources list renders as a broken image (empty box), on both onboarding and Today.

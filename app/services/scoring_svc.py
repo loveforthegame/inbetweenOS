@@ -38,6 +38,7 @@ def job_payload(job: Job) -> dict[str, Any]:
         "pay_max": job.pay_max,
         "is_startup": job.is_startup,
         "posted_days": posted_days,
+        "age_days": posted_days,
     }
 
 
@@ -82,7 +83,7 @@ def score_job(
     )
 
     match = db.scalar(select(Match).where(Match.user_id == user_id, Match.job_id == job.id))
-    why = explain.here_because(factors, payload)
+    why = explain.here_because(factors, {**payload, "max_age_days": criteria.get("max_age_days")})
     if match is None:
         match = Match(user_id=user_id, job_id=job.id, score=total, factors=factors, why=why)
         db.add(match)

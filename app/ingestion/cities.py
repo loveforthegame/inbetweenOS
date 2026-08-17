@@ -31,11 +31,24 @@ ONSITE_RX = re.compile(r"\b(on[- ]?site|in[- ]?office)\b", re.I)
 
 
 def canonical_city(text: str) -> str | None:
+    found = canonical_cities(text)
+    return found[0] if found else None
+
+
+def canonical_cities(text: str) -> list[str]:
+    """Every city named, in the order they appear. "Pune or Bangalore" is two cities,
+    and returning only the first quietly halved what the user asked for."""
     t = (text or "").lower()
+    hits: list[tuple[int, str]] = []
     for alias, name in CITY_ALIASES.items():
-        if re.search(r"\b" + re.escape(alias) + r"\b", t):
-            return name
-    return None
+        m = re.search(r"\b" + re.escape(alias) + r"\b", t)
+        if m:
+            hits.append((m.start(), name))
+    out: list[str] = []
+    for _, name in sorted(hits):
+        if name not in out:
+            out.append(name)
+    return out
 
 
 def is_remote(text: str) -> bool:

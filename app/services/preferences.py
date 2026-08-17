@@ -16,7 +16,24 @@ from app.db.models import Preference
 from app.ingestion import cities, role_family
 from app.services import audit
 
-KINDS = ("role", "where", "pay", "exclude", "prefer", "relocation")
+KINDS = ("role", "where", "pay", "exclude", "prefer", "relocation", "freshness", "experience")
+
+# "posted in the last 5 days", "past week", "fresh this month".
+_FRESH_RX = re.compile(
+    r"\b(?:posted|listed|added|put up|from)?\s*(?:in |within |over )?the (?:last|past)\s+"
+    r"(?:(\d{1,3})\s*)?(day|days|week|weeks|month|months)\b",
+    re.I,
+)
+# "up to 4 years", "under 5 yrs", "max 3 years of experience".
+_EXP_RX = re.compile(
+    r"\b(?:up ?to|under|below|less than|max(?:imum)?(?: of)?|no more than|at most)\s+"
+    r"(\d{1,2})\s*(?:\+)?\s*(?:years?|yrs?)\b",
+    re.I,
+)
+# Company shape is a real filter people say out loud, and neither "prefer" nor "only"
+# appears in "startups or MNCs".
+_COMPANY_KIND_RX = re.compile(r"\b(startups?|mncs?|multinationals?|big tech|product compan\w+)\b", re.I)
+_UNITS_IN_DAYS = {"day": 1, "week": 7, "month": 30}
 
 _PAY_RX = re.compile(r"(\d+(?:\.\d+)?)\s*(l\b|lpa\b|lakhs?\b|cr\b|crore\b|k\b)", re.I)
 _EXCLUDE_RX = re.compile(r"\b(?:no|not|avoid|except|excluding|without)\s+([a-z0-9 &+-]{3,40})", re.I)
@@ -68,10 +85,8 @@ def compile_sentence(sentence: str) -> list[dict[str, Any]]:
             }
         )
 
-    where: list[str] = []
-    city = cities.canonical_city(s)
-    if city:
-        where.append(city)
+    found_cities = cities.canonical_cities(s)
+    where = list(found_cities)
     remote = cities.is_remote(s)
     if remote:
         where.append("remote-IN")
@@ -80,7 +95,7 @@ def compile_sentence(sentence: str) -> list[dict[str, Any]]:
             {
                 "kind": "where",
                 "label": " · ".join(where),
-                "value": {"cities": [city] if city else [], "remote": remote},
+                "value": {"cities": found_cities, "remote": remote},
             }
         )
 
@@ -120,6 +135,36 @@ def compile_sentence(sentence: str) -> list[dict[str, Any]]:
                 continue
             seen_prefer.add(term.lower())
             chips.append({"kind": "prefer", "label": term, "value": {"term": term.lower()}})
+
+    m = _FRESH_RX.search(s)
+    if m:
+        n = int(m.group(1) or 1)
+        days = n * _UNITS_IN_DAYS[m.group(2).rstrip("s")]
+        chips.append(
+            {
+                "kind": "freshness",
+                "label": f"posted in {days} days" if days > 1 else "posted today",
+                "value": {"max_age_days": days},
+            }
+        )
+
+    m = _EXP_RX.search(s)
+    if m:
+        years = int(m.group(1))
+        chips.append(
+            {
+                "kind": "experience",
+                "label": f"up to {years} yrs",
+                "value": {"years_max": years},
+            }
+        )
+
+    for m in _COMPANY_KIND_RX.finditer(s):
+        term = _clean(m.group(1)).lower()
+        if any(t.rstrip("s") == term.rstrip("s") for t in seen_prefer | seen_exclude):
+            continue
+        seen_prefer.add(term)
+        chips.append({"kind": "prefer", "label": term, "value": {"term": term}})
 
     if _RELOCATE_RX.search(s):
         chips.append(
@@ -211,6 +256,8 @@ def as_criteria(db: Session, user_id: str) -> dict[str, Any]:
         "pay_min": None,
         "exclude": [],
         "prefer": [],
+        "max_age_days": None,
+        "years_max": None,
     }
     for p in list_chips(db, user_id):
         v = dict(p.value or {})
@@ -227,4 +274,8 @@ def as_criteria(db: Session, user_id: str) -> dict[str, Any]:
             out["prefer"].append(v.get("term") or p.label.lower())
         elif p.kind == "relocation":
             out["relocation"] = bool(v.get("enabled", True))
+        elif p.kind == "freshness":
+            out["max_age_days"] = v.get("max_age_days")
+        elif p.kind == "experience":
+            out["years_max"] = v.get("years_max")
     return out

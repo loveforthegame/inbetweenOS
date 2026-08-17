@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import array
 import math
+import os
+import threading
 from typing import Iterable
 
 from sqlalchemy import select
@@ -21,12 +23,31 @@ from app.db.models import Job, JobEmbedding, KbChunk
 _model = None
 _load_error: str | None = None
 
+# One load at a time. FastAPI runs sync endpoints on a threadpool, so two requests can
+# reach an unloaded model together; two torch loads racing on Windows took the whole
+# server down with an abort and no traceback, mid-hunt.
+_load_lock = threading.Lock()
+
+# Torch ships its own OpenMP runtime and Windows already has one. When both initialise
+# in the same process the second one calls abort(), which is a dead server rather than
+# an exception. Both of these are set before torch is imported, and only if the user
+# has not chosen their own values.
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+
 
 class EmbeddingsUnavailable(RuntimeError):
     pass
 
 
 def _load():
+    if _model is not None:
+        return _model
+    with _load_lock:
+        return _load_once()
+
+
+def _load_once():
     global _model, _load_error
     if _model is not None:
         return _model

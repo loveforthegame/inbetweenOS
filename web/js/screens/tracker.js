@@ -129,7 +129,7 @@ async function showBump(id) {
   box.innerHTML = loadingHTML('Drafting your one follow-up');
   try {
     const d = await api.get(`/api/applications/${id}/bump`);
-    box.innerHTML = `<div class="card" style="margin-top:20px;max-width:620px">
+    box.innerHTML = `<div class="card slate" style="margin-top:20px;max-width:620px">
       <span class="sec-h sm">Your one bump</span>
       <div class="opener" style="margin-top:12px">${esc(d.text)}
         <footer><small>${d.chars} of ${d.limit} characters · ${esc(d.note)}</small>

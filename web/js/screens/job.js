@@ -134,6 +134,21 @@ function wayHTML(w) {
   </div>`;
 }
 
+// A rung with nothing to open earns one line, not a row of its own. Nothing is hidden:
+// the count is stated and the reasons are one click away.
+function waysHTML(ways) {
+  const live = ways.filter((w) => w.action !== 'none');
+  const dead = ways.filter((w) => w.action === 'none');
+  const openable = live.map(wayHTML).join('');
+  if (!dead.length) return openable;
+  const none = live.length
+    ? `${dead.length} more path${dead.length > 1 ? 's' : ''} had nothing to open`
+    : `No path opened on this job. ${dead.length} were tried.`;
+  return `${openable}
+    <button class="expander" id="ways-dead-toggle" aria-expanded="false" aria-controls="ways-dead">${none}</button>
+    <div id="ways-dead" class="drawer" hidden>${dead.map(wayHTML).join('')}</div>`;
+}
+
 function rightColumn(k) {
   return `<div class="panel card">
       <span class="sec-h sm">Why ${k.score ?? 'this is not scored'}</span>
@@ -146,7 +161,7 @@ function rightColumn(k) {
     <div class="panel card">
       <span class="sec-h sm">Ways in</span>
       <p style="font-size:10.5px;opacity:.6;margin:6px 0 10px">you run the search, it drafts the words</p>
-      ${k.ways_in.map(wayHTML).join('')}
+      ${waysHTML(k.ways_in)}
       <div id="opener-box"></div>
       <div id="nudge-opener"></div>
     </div>
@@ -321,6 +336,14 @@ export async function renderJob(id) {
     if (open) tb.removeAttribute('hidden'); else tb.setAttribute('hidden', '');
     whyToggle.setAttribute('aria-expanded', String(open));
     whyToggle.textContent = open ? 'Hide the five factors' : 'See all five factors';
+  };
+
+  const deadToggle = document.getElementById('ways-dead-toggle');
+  if (deadToggle) deadToggle.onclick = () => {
+    const box = document.getElementById('ways-dead');
+    const open = box.hasAttribute('hidden');
+    if (open) box.removeAttribute('hidden'); else box.setAttribute('hidden', '');
+    deadToggle.setAttribute('aria-expanded', String(open));
   };
 
   host.querySelectorAll('[data-steer]').forEach((b) => {

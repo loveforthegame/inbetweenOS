@@ -97,3 +97,14 @@
 - **Vacuous full marks** — a job advert that lists no required skills scores full points for skills, because there is nothing to fail against. It is why the least relevant job ranked first.
 - **False negative** — the fact-checker saying "you have not proved this" about something you did prove. Costlier than the opposite, because you never see the achievement it deleted.
 - **Findings live in** `QA_ROUND1_findings.md`, ordered by severity, with what worked well recorded alongside what did not.
+
+## Round 2, the fixes (2026-08-17)
+
+- **Worker thread** , a background lane the web server uses to run slow jobs so the page stays responsive. Some libraries cannot be loaded in that lane, which is what was killing the app mid-hunt.
+- **Schema tolerance** , accepting the model's answer whatever labels it puts on it. This is what unblocked the CV upload.
+- **Weight redistribution** , when one of the five scoring factors cannot be measured, its share is spread across the four that can, and the app says so. Better than scoring an unknown as zero or as full marks.
+- **Chip** , one filter you can see and delete. Round 2 added two kinds: how fresh a posting must be, and the most years of experience a role may ask for.
+- **Claim extraction** , pulling "30 clients" out of a sentence so two differently worded versions of the same fact can be compared. Doing this on only one side is what rejected your true achievements.
+- **Cache busting** , making the browser fetch the app again instead of reusing yesterday's copy. Without it an update can be invisible.
+- **Domain verification** , guessing a company's website and checking something answers before offering an address built from it. Any answer counts, including a refusal, because a refusal still proves the site is there.
+- **House style, enforced in code** , every string the app writes is trimmed and stripped of em dashes by the same two functions, because a rule stated in a prompt gets ignored about a third of the time.

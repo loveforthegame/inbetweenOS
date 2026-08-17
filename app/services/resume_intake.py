@@ -223,6 +223,12 @@ def ingest(db: Session, user_id: str, filename: str, data: bytes) -> dict[str, A
     except ValueError as exc:
         note = str(exc)
 
+    # Zero chunks and no explanation is the one outcome the screen cannot render. It
+    # happened for real: the model answered in its own key names and every chunk was
+    # discarded in silence. Whatever the cause, the page now gets a sentence.
+    if not proposed and not note:
+        note = "Could not read any facts from that file. Try again, or add chunks below."
+
     return {
         "template": profile_svc.template_dict(db, user_id, tpl),
         "proposed": proposed,

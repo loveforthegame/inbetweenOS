@@ -144,7 +144,12 @@ def last_hunt_at(db: Session, user_id: str) -> dt.datetime | None:
 
 
 def brain_status() -> dict[str, Any]:
-    """Which Claude backend is present. Detected at runtime, never asked for up front."""
+    """Which Claude backend is present. Detected at runtime, never asked for up front.
+
+    `active` means found, not proven. The word "connected" was on screen in green while
+    every call was failing, so the label now says what was actually checked and
+    `verified` carries the result of the last real call.
+    """
     from app.ai import client
 
     backend = client.detect_backend()
@@ -152,6 +157,8 @@ def brain_status() -> dict[str, Any]:
         "backend": backend,
         "label": client.BACKEND_LABELS[backend],
         "active": backend != "none",
+        "verified": client.LAST_CALL_OK,
+        "checked": client.LAST_CALL_ERROR or "",
         "base_model": get_settings().model_base,
         "artifact_model": get_settings().model_artifact,
         "help": client.BACKEND_HELP[backend],

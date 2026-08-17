@@ -207,14 +207,72 @@ def complete(
     chosen = model or model_for(task)
     assert_not_cheap(task, chosen)
     backend = detect_backend()
-    if backend == "sdk":
-        return _call_sdk(chosen, system, prompt, max_tokens), chosen
-    if backend == "cli":
-        return _call_cli(chosen, system, prompt, timeout), chosen
-    raise LLMUnavailable(BACKEND_HELP["none"])
+    if backend == "none":
+        raise LLMUnavailable(BACKEND_HELP["none"])
+    try:
+        text = (
+            _call_sdk(chosen, system, prompt, max_tokens)
+            if backend == "sdk"
+            else _call_cli(chosen, system, prompt, timeout)
+        )
+    except LLMUnavailable as exc:
+        _record_call(False, str(exc))
+        raise
+    _record_call(True)
+    return text, chosen
+
+
+# What the last real call did. A badge that only checks the binary exists said
+# "connected" in green while every call was failing.
+LAST_CALL_OK: bool | None = None
+LAST_CALL_ERROR: str = ""
+
+
+def _record_call(ok: bool, error: str = "") -> None:
+    global LAST_CALL_OK, LAST_CALL_ERROR
+    LAST_CALL_OK = ok
+    LAST_CALL_ERROR = error[:200]
 
 
 GUARD = "Reply with JSON only. No prose before it, no prose after it, no code fence."
+
+# House style. Goes on EVERY call, because every string this app writes is read by a
+# person who is job hunting and short of time. Length limits stated in a prompt get
+# ignored, so the ones that matter are also cut down in code.
+VOICE = """How to write:
+- Plain, everyday words. Write like a person, not a brochure.
+- Short sentences. Say the thing, then stop.
+- No em dashes. No jargon. No filler openers like "I am excited to".
+- Never pad to sound thorough. Shorter is better every time."""
+
+
+def house_system(system: str) -> str:
+    return (system + "\n\n" + VOICE).strip()
+
+
+# The dash is banned across this project, and generated text is text too. Asking the
+# model not to use one works most of the time, which is not the same as never.
+# Built from code points, because this file is scanned by the guard it serves.
+_EM_DASH = chr(0x2014)
+_EN_DASH = chr(0x2013)
+
+
+def plain(text: str) -> str:
+    return (text or "").replace(_EM_DASH, ", ").replace(_EN_DASH, "-").strip()
+
+
+def shorten(text: str, limit: int) -> str:
+    """Trim to the last sentence that fits. A message cut mid-word is worse than a
+    slightly shorter one."""
+    text = plain(text)
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    for end in (". ", "? ", "! "):
+        i = cut.rfind(end)
+        if i > limit * 0.5:
+            return cut[: i + 1].strip()
+    return cut.rsplit(" ", 1)[0].rstrip(",;:") + "."
 
 # The CLI path runs inside another assistant's system prompt, which outranks an
 # appended instruction: asked for JSON in the system message alone, it answered in
@@ -228,7 +286,7 @@ RETRY_GUARD = (
 
 
 def complete_json(task: str, prompt: str, *, system: str = "", max_tokens: int = 2000) -> tuple[Any, str]:
-    full_system = (system + "\n\n" + GUARD).strip()
+    full_system = (house_system(system) + "\n\n" + GUARD).strip()
     text, used = complete(task, prompt + "\n\n" + GUARD, system=full_system, max_tokens=max_tokens)
     try:
         value = _extract_json(text)

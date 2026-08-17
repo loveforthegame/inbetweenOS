@@ -7,6 +7,14 @@ from __future__ import annotations
 
 from typing import Any
 
+# Words that overlap between any CV and any job ad. Naming them as the reason a role
+# suits you tells the reader nothing and makes the match look accidental.
+_THIN_WORDS = frozenset(
+    """first time user users app apps thing things people place places month months
+    stage stages level levels scale focus based across driving drive owning owns
+    partner partners global local senior junior teams company companies""".split()
+)
+
 
 def available(factors: dict[str, Any]) -> list[dict[str, Any]]:
     return [f for f in (factors or {}).get("factors", []) if f.get("available")]
@@ -38,15 +46,24 @@ def here_because(factors: dict[str, Any], job: dict[str, Any]) -> str:
         parts.append(", ".join(req["evidence"][:3]) + " match your chunks")
 
     kw = by_key.get("keywords")
-    if kw and kw.get("evidence") and len(parts) < 2:
-        parts.append(", ".join(kw["evidence"][:3]) + " in the ad and in your knowledge base")
+    if kw and len(parts) < 2:
+        # Only words worth naming. Citing "time" and "user" as the reason a job suits
+        # you reads as the app grasping, and those two were the actual evidence shown.
+        words = [w for w in (kw.get("evidence") or []) if len(w) > 4 and w not in _THIN_WORDS]
+        if words:
+            parts.append(", ".join(words[:3]) + " in the ad and in your knowledge base")
 
     prefs = by_key.get("preferences")
     if prefs and prefs.get("evidence") and prefs["evidence"] != ["no preference chips set"]:
         parts.append("matches your chips: " + ", ".join(prefs["evidence"][:2]))
 
-    if job.get("posted_days") is not None and job["posted_days"] <= 7:
-        when = "today" if job["posted_days"] == 0 else f"{job['posted_days']}d ago"
+    # Age is on every card now, so it only belongs here when it is genuinely a reason:
+    # this week, and within whatever the freshness chip asked for. Citing "posted 6d
+    # ago" as a plus on a search for the last 5 days was the opposite of a reason.
+    days = job.get("posted_days")
+    limit = min(7, job.get("max_age_days") or 7)
+    if days is not None and days <= limit:
+        when = "today" if days == 0 else f"{days}d ago"
         parts.append(f"posted {when}")
 
     if not parts:

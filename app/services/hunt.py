@@ -212,6 +212,12 @@ def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -
             collected.extend(got)
             r.fetched = len(got)
             r.status = "ok" if got else "empty"
+            silent = jobspy_src.SILENT_SITES
+            if silent:
+                # Partly working is not working. Naming the boards that refused is the
+                # difference between a source panel and decoration.
+                r.status = "partial" if got else "failed"
+                r.error = f"no answer from {', '.join(silent)}"
         except SourceUnavailable as exc:
             r.status = "failed"
             r.error = str(exc)[:400]

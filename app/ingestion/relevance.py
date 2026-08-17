@@ -13,6 +13,7 @@ Deterministic, never asks a model (BUILD_PLAN section 4).
 """
 from __future__ import annotations
 
+import datetime as dt
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -82,11 +83,31 @@ def check(job: RawJob, criteria: dict[str, Any], *, experience_band: str = "") -
     if verdict is not None:
         return verdict
 
-    # 4. Seniority band.
+    # 4. Seniority band. The chip wins over the profile band, because a chip is what
+    #    the user typed for this hunt.
     lo, hi = seniority.parse_years(job.description)
-    mismatch = seniority.band_mismatch(experience_band, lo, hi)
+    level = seniority.classify(job.title, job.description)
+    years_max = criteria.get("years_max")
+    if years_max is not None:
+        # A chip is an instruction, not a hint, so it gets no slack. The profile band
+        # below still does, because a band is a rough self-description.
+        if lo is not None and lo > years_max:
+            return Verdict(False, f"asks {lo}+ yrs, your chip says up to {years_max}")
+        rng = seniority.LEVEL_RANGE.get(level or "")
+        if lo is None and rng and rng[0] > years_max:
+            return Verdict(
+                False, f"{level} role, usually {rng[0]}+ yrs, your chip says up to {years_max}"
+            )
+    mismatch = seniority.band_mismatch(experience_band, lo, hi, level)
     if mismatch:
         return Verdict(False, mismatch)
+
+    # 4b. Freshness. An old posting is usually a filled one.
+    max_age = criteria.get("max_age_days")
+    if max_age and job.posted_at:
+        age = _age_days(job.posted_at)
+        if age is not None and age > max_age:
+            return Verdict(False, f"posted {age}d ago, your chip asks for {max_age} days")
 
     # 5. Pay floor. Only when the posting states pay: an unstated salary is not a
     #    reason to hide a job, it is a reason to say the pay is unstated.
@@ -120,6 +141,20 @@ def _check_where(job: RawJob, criteria: dict[str, Any]) -> Verdict | None:
     where = job_city or (loc.strip() or "somewhere unstated")
     asked = " or ".join(wanted_cities + (["remote"] if wants_remote else []))
     return Verdict(False, f"in {where}, your chip asks for {asked}")
+
+
+def age_days(posted: dt.datetime | None) -> int | None:
+    """Days since the posting went up. Naive and aware datetimes both arrive from the
+    boards, so both are handled rather than raising mid-hunt."""
+    if posted is None:
+        return None
+    now = dt.datetime.now(dt.timezone.utc)
+    if posted.tzinfo is None:
+        posted = posted.replace(tzinfo=dt.timezone.utc)
+    return max(0, (now - posted).days)
+
+
+_age_days = age_days
 
 
 def _lakh(rupees: int) -> str:

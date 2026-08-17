@@ -132,6 +132,11 @@ export function obWelcome() {
   wireNav(null, () => step(obProfile));
 }
 
+// The band drives the seniority filter, so it is chosen, not typed. A typed "3 years"
+// parsed as nothing and switched that filter off without saying so.
+const BANDS = ['0-2 years · junior', '2-5 years · mid', '5-9 years · senior', '8-14 years · staff', '10+ years · director'];
+const FAMILIES = ['product', 'software', 'ai-ml', 'data', 'devops', 'design'];
+
 // --------------------------------------------------------------------------- 1 profile
 
 async function obProfile() {
@@ -152,9 +157,13 @@ async function obProfile() {
     </div>
     <div style="margin-top:22px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 26px">
       <div class="field"><label>Name</label><input id="f-name" value="${esc(p.name)}" placeholder="Your name"></div>
-      <div class="field"><label>Experience band</label><input id="f-band" value="${esc(p.experience_band)}" placeholder="2-5 years · mid"><small>drives the seniority filter</small></div>
+      <div class="field"><label>Experience band</label>
+        <select id="f-band">${BANDS.map((b) => `<option value="${esc(b)}"${p.experience_band === b ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>
+        <small>drives the seniority filter</small></div>
       <div class="field"><label>Email</label><input id="f-email" value="${esc(p.email)}" placeholder="you@example.com"><small>goes on the resume header, nowhere else</small></div>
-      <div class="field"><label>Role families</label><input id="f-fams" value="${esc((p.role_families || []).join(' · '))}" placeholder="software · product"></div>
+      <div class="field"><label>Role families</label>
+        <div class="pickrow" id="f-fams">${FAMILIES.map((f) => `<button type="button" class="pick${(p.role_families || []).includes(f) ? ' on' : ''}" data-fam="${esc(f)}">${esc(f)}</button>`).join('')}</div>
+        <small>pick one or more</small></div>
       <div class="field"><label>College</label><input id="f-college" value="${esc(p.college)}" placeholder="where you studied"><small>used to find alumni at target companies</small></div>
     </div>
     <p class="ob-note" id="prof-err"></p>
@@ -162,6 +171,9 @@ async function obProfile() {
   buildSwatches(OB());
   paintAvatars(OB());
   mountInk('ob-ink-canvas');
+  OB().querySelectorAll('#f-fams .pick').forEach((b) => {
+    b.onclick = () => b.classList.toggle('on');
+  });
   wireNav(() => step(obWelcome), async () => {
     const name = document.getElementById('f-name').value.trim();
     const email = document.getElementById('f-email').value.trim();
@@ -171,8 +183,8 @@ async function obProfile() {
       name,
       email,
       college: document.getElementById('f-college').value.trim(),
-      experience_band: document.getElementById('f-band').value.trim(),
-      role_families: document.getElementById('f-fams').value.split(/[·,]/).map((s) => s.trim()).filter(Boolean),
+      experience_band: document.getElementById('f-band').value,
+      role_families: [...document.querySelectorAll('#f-fams .pick.on')].map((b) => b.dataset.fam),
       avatar: getAvatar(),
     });
     await refreshIdentity();
@@ -180,11 +192,22 @@ async function obProfile() {
   });
 }
 
+// A count is not a list. Showing "3 chunks saved" and nothing else meant you could not
+// see, check or remove what the app had just stored.
+function savedChunksHTML(chunks) {
+  if (!chunks || !chunks.length) return '';
+  return chunks.map((c) => `<div class="parse-row" data-saved="${c.id}">
+    <span class="type">${esc(c.kind)}</span>
+    <div class="t"><b>${esc(c.title)}</b>${c.body ? `<span>${esc(c.body)}</span>` : ''}</div>
+    <button data-forget="${c.id}">remove</button></div>`).join('');
+}
+
 // --------------------------------------------------------------------------- 2 kb
 
 async function obKB() {
   unmountAllInk();
   const p = await api.get('/api/profile');
+  const saved = p.chunk_count ? await api.get('/api/profile/chunks') : { chunks: [] };
   OB().innerHTML = `<div class="ob-frame"><div class="ob-step">2 of 5 · Knowledge base</div>
     ${inkHeading('Drop your CV. Review what it found.')}
     <p>It parses your documents into fact-chunks. You edit or remove each one before anything is saved. Resumes can only ever use what survives your review. This file also becomes the template your generated CVs mirror, so they come out looking like yours.</p>
@@ -198,6 +221,7 @@ async function obKB() {
       <small>Anything you add here is a chunk too. There is no other vocabulary to learn.</small>
     </div>
     <p class="ob-note" id="kb-count">${p.chunk_count} chunk${p.chunk_count === 1 ? '' : 's'} saved so far.</p>
+    <div id="kb-saved">${savedChunksHTML(saved.chunks)}</div>
     ${nav(true, p.chunk_count ? 'Next, your connections' : 'Skip for now, add later')}</div>`;
   mountInk('ob-ink-canvas');
 
@@ -210,6 +234,13 @@ async function obKB() {
   drop.addEventListener('drop', (e) => {
     e.preventDefault(); drop.style.borderStyle = 'dashed';
     if (e.dataTransfer.files[0]) obParse(e.dataTransfer.files[0]);
+  });
+
+  OB().querySelectorAll('[data-forget]').forEach((b) => {
+    b.onclick = async () => {
+      await api.del(`/api/profile/chunks/${b.dataset.forget}`);
+      await step(obKB);
+    };
   });
 
   document.getElementById('ob-add').onclick = async () => {
@@ -256,6 +287,21 @@ async function obParse(f) {
   };
 }
 
+// "Connected" used to mean the claude command exists on this machine, and it stayed
+// green while every call failed. Found and working are different claims, so they get
+// different words.
+export function brainWord(b) {
+  if (!b.active) return 'needed for writing';
+  if (b.verified === true) return 'working';
+  if (b.verified === false) return 'last call failed';
+  return 'found, not used yet';
+}
+
+export function brainTone(b) {
+  if (!b.active || b.verified === false) return 'warn';
+  return b.verified === true ? 'good' : 'info';
+}
+
 // --------------------------------------------------------------------------- 3 connections
 
 async function obConnections() {
@@ -268,7 +314,7 @@ async function obConnections() {
     <div class="conn-row">
       <span class="icons"><span class="tag ${b.active ? 'good' : 'warn'}">brain</span></span>
       <div class="t"><b>Claude · ${esc(b.label)}</b><small>${esc(b.help)}</small></div>
-      <span class="tag ${b.active ? 'good' : 'info'}">${b.active ? 'connected' : 'needed for writing'}</span>
+      <span class="tag ${brainTone(b)}">${brainWord(b)}</span>
     </div>
     ${s.sources.map((src) => `<div class="conn-row">
       <span class="icons">${src.logos.map((l) => (LOGOS[l] ? `<img class="lg" src="${LOGOS[l]}" alt="">` : '')).join('')}</span>
@@ -291,7 +337,7 @@ async function obConnections() {
 
 async function obGoal() {
   unmountAllInk();
-  const sample = 'find product and dev roles in Bangalore, 25L+, no service companies, startups preferred';
+  const sample = 'product roles in Pune or Bangalore, 25L+, up to 4 years, posted in the last 5 days';
   // Coming back from step 5 must not lose what was already typed. Chips already saved
   // (a re-entered setup) are the fallback.
   if (!draft.chips.length) {
@@ -409,7 +455,7 @@ async function obScan() {
       </div>`).join('')}
       ${live.length ? '' : '<p class="ob-note">Every source is switched off, so there is nothing to hunt. Go back and switch one on.</p>'}
     </div>
-    <p class="ob-note" id="scan-note">This takes a few seconds. It is reading real boards, right now, from your machine.</p>
+    <p class="ob-note" id="scan-note">This takes a minute or two. It is reading real boards, right now, from your machine.</p>
     <div class="ob-nav"><button class="btn btn-ghost" id="ob-back">Back</button><span class="spacer"></span>
       <button class="btn btn-hero" id="ob-done" style="visibility:hidden">See the queue</button></div></div>`;
   mountInk('ob-ink-canvas');
@@ -465,6 +511,12 @@ async function obScan() {
   done.onclick = () => finishOnboarding();
 }
 
-export function startOnboarding() {
-  obWelcome();
+export function startOnboarding(state) {
+  // Resume where the person actually got to. A reload after finishing every step used
+  // to land back on the welcome video, with the profile, the chunks, the chips and a
+  // completed hunt all already saved on disk.
+  if (!state || !state.has_profile) { obWelcome(); return; }
+  if (!state.has_chunks) { step(obKB); return; }
+  if (!state.has_chips) { step(obGoal); return; }
+  step(obScan);
 }

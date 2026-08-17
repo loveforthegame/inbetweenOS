@@ -137,6 +137,19 @@ def _source_index(sources: list[str]) -> str:
     return normalize_claim(" \n ".join(sources))
 
 
+def _source_claims(sources: list[str]) -> set[str]:
+    """The claims the knowledge base itself makes, extracted the same way the bullet's
+    are.
+
+    The index alone is the raw source text, so a claim only matched when the bullet
+    happened to word it identically. A chunk saying "Converted 30+ paying clients"
+    rejected a bullet saying "30 clients", because "paying" sits between the number and
+    the noun and extraction skips it on one side only. Comparing extraction to
+    extraction makes both sides read the fact the same way.
+    """
+    return {normalize_claim(c) for c in extract_claims(" \n ".join(sources))}
+
+
 @dataclass
 class Check:
     ok: bool
@@ -158,6 +171,7 @@ def verify_bullet(bullet: str, chunks: list[dict]) -> Check:
 
     sources = [f"{c.get('title', '')} {c.get('body', '')} {c.get('tech', '')}" for c in chunks]
     index = _source_index(sources)
+    known = _source_claims(sources)
 
     unsupported = []
     for claim in extract_claims(text):
@@ -168,7 +182,8 @@ def verify_bullet(bullet: str, chunks: list[dict]) -> Check:
         # different chunk happened to say "4 pods". The number matched, the unit did
         # not, and an invented multiplier reached the PDF labelled "verified". A
         # fallback that drops the unit is not a looser check, it is a different check.
-        if normalize_claim(claim) not in index:
+        n = normalize_claim(claim)
+        if n not in known and n not in index:
             unsupported.append(claim)
 
     if unsupported:

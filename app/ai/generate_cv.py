@@ -22,6 +22,11 @@ Rules you may not break:
 - If the role wants something they do not have, leave it out. Do not imply it.
 - One line each, under 200 characters, starting with a verb.
 - No adjectives doing the work of evidence. "Shipped X used by Y" beats "spearheaded".
+- The METHOD is a fact too. If the chunk does not say how they did it, do not say how.
+  A chunk reading "by pre-generating posts at signup" may not become "using customer
+  behaviour data": the number is checked by code, the method is not, so inventing one
+  is the easiest way to put a lie in this person's CV.
+- No trailing interpretation. End the bullet at the last thing the chunk supports.
 
 Return JSON: {"bullets": ["...", "..."], "left_out": ["what the role wants that their
 chunks do not cover"]}"""

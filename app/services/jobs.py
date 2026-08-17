@@ -51,6 +51,10 @@ def queue_row(db: Session, job: Job, match: Match | None) -> dict[str, Any]:
         "apply_url": job.apply_url,
         "is_startup": job.is_startup,
         "posted": _posted_label(job),
+        # Old postings are often filled postings, so age is shown on every row and
+        # marked once it is past a fortnight.
+        "age_days": _age_days(job.posted_at),
+        "stale": (_age_days(job.posted_at) or 0) > 14,
         "score": match.score if match else None,
         "why": match.why if match else "",
         "factors_summary": explain.why_summary(match.factors) if match else "",

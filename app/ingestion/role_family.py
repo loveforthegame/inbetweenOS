@@ -26,7 +26,13 @@ FAMILIES: dict[str, list[str]] = {
         r"product manager", r"product owner", r"group pm\b", r"associate product manager",
         r"\bapm\b", r"product lead", r"head of product", r"director of product",
         r"product management", r"(?<!\w)pm(?!\w)", r"product analyst", r"product operations",
-        r"technical program manager", r"\btpm\b", r"program manager",
+    ],
+    # Program and project management is delivery work, not product work. Counting it as
+    # product put a Program Manager ad at the top of a queue of Product Manager roles.
+    # It is named so the rejection reads as a reason rather than a shrug.
+    "program": [
+        r"program manager", r"programme manager", r"technical program manager", r"\btpm\b",
+        r"project manager", r"delivery manager", r"scrum master", r"program lead",
     ],
     "ai-ml": [
         r"machine learning", r"\bml\b engineer", r"ml engineer", r"deep learning", r"\bnlp\b",
@@ -94,6 +100,9 @@ FAMILIES: dict[str, list[str]] = {
 # product, and "Sales Engineer" is sales rather than software.
 ORDER = [
     "marketing", "sales", "people", "finance", "legal", "support", "operations",
+    # "program" sits before "product" so "Technical Program Manager" is program work,
+    # not a product role.
+    "program",
     "product", "ai-ml", "data", "devops", "design", "software",
 ]
 

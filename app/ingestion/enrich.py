@@ -41,11 +41,32 @@ _SECTION_END = re.compile(r"(?im)^\s*(?:about (?:us|the)|benefits|perks|why join
 # The number must START with a digit. `[\d.]+` also matched a bare "." out of "Rs."
 # and float(".") raised mid-hunt, which took the whole run down over one posting.
 _NUM = r"(\d+(?:\.\d+)?)"
-_LPA = re.compile(rf"(?:₹|rs\.?|inr)\s*{_NUM}\s*(?:-|to|–)\s*{_NUM}\s*(l|lpa|lakhs?|cr)", re.I)
-_LPA_ONE = re.compile(rf"(?:₹|rs\.?|inr)\s*{_NUM}\s*(l|lpa|lakhs?|cr)", re.I)
+# Longest unit first. With `l` leading the alternation, "150 lakh" matched as "150 l",
+# which is where the row reading "INR 150 l" came from.
+_UNIT = r"(lpa|lakhs?|lacs?|crores?|cr\b|l\b)"
+_LPA = re.compile(rf"(?:₹|rs\.?|inr)\s*{_NUM}\s*(?:-|to|–)\s*{_NUM}\s*{_UNIT}", re.I)
+_LPA_ONE = re.compile(rf"(?:₹|rs\.?|inr)\s*{_NUM}\s*{_UNIT}", re.I)
+
+# A salary is stated near a salary word. Without this, any rupee figure in the ad is
+# fair game, and one ad's "Total Payment Value of over INR 150 lakh crore" was read as
+# the candidate's pay and then satisfied a 25L floor.
+_PAY_CUE = re.compile(
+    r"\b(salary|salaries|ctc|compensation|package|remuneration|pay|paid|stipend|"
+    r"per annum|p\.?a\.?|annually|annual|lpa|in[- ]hand|take[- ]home|budget)\b",
+    re.I,
+)
+# "lakh crore" and "crore" following a lakh figure mean scale, never a wage.
+_SCALE_TAIL = re.compile(r"^\s*(crores?|cr\b|billion|trillion|\+?\s*(?:gmv|tpv|arr|revenue))", re.I)
+
+_PAY_FLOOR = 100_000        # a yearly salary below ₹1L is not a yearly salary
+_PAY_CEILING = 200_000_000  # ₹20Cr, above which it is company scale, not a wage
+
 _STARTUP_WORDS = re.compile(
-    r"\b(series [a-e]\b|seed[- ]stage|early[- ]stage|yc[- ]?(?:backed|w\d\d|s\d\d)|"
-    r"y combinator|startup|founding (?:team|engineer)|zero to one|0 to 1)\b",
+    # Funding stage and YC are facts about the company. The bare word "startup" is not:
+    # it appears in the culture paragraph of every large company's ads, which is how
+    # PhonePe and Meesho ended up wearing a STARTUP badge.
+    r"\b(series [a-e]\b|seed[- ]stage|pre[- ]seed|early[- ]stage startup|"
+    r"yc[- ]?(?:backed|w\d\d|s\d\d)|y combinator|founding (?:team|engineer))\b",
     re.I,
 )
 
@@ -55,25 +76,46 @@ def _rupees(amount: float, unit: str) -> int:
     return int(amount * (10_000_000 if u.startswith("cr") else 100_000))
 
 
-def parse_pay(text: str) -> tuple[int | None, int | None, str]:
+def parse_pay(text: str, *, require_cue: bool = False) -> tuple[int | None, int | None, str]:
     """Never raises. A posting we cannot read the pay from has unstated pay, which is a
-    fact we print, not an error that ends the hunt."""
+    fact we print, not an error that ends the hunt.
+
+    `require_cue` is for free prose, where a rupee figure is usually the company talking
+    about its own scale. The board's own pay field needs no cue.
+    """
     try:
-        return _parse_pay(text)
+        return _parse_pay(text or "", require_cue)
     except (ValueError, OverflowError):
         return (None, None, "")
 
 
-def _parse_pay(text: str) -> tuple[int | None, int | None, str]:
-    m = _LPA.search(text or "")
-    if m:
+def _plausible(lo: int, hi: int) -> bool:
+    return _PAY_FLOOR <= lo <= _PAY_CEILING and _PAY_FLOOR <= hi <= _PAY_CEILING
+
+
+def _is_wage(text: str, m: re.Match) -> bool:
+    """A match is a wage when nothing turns it into a scale figure and a salary word is
+    nearby."""
+    if _SCALE_TAIL.match(text[m.end() : m.end() + 24]):
+        return False
+    window = text[max(0, m.start() - 90) : m.end() + 90]
+    return bool(_PAY_CUE.search(window))
+
+
+def _parse_pay(text: str, require_cue: bool) -> tuple[int | None, int | None, str]:
+    for m in _LPA.finditer(text):
+        if require_cue and not _is_wage(text, m):
+            continue
         lo = _rupees(float(m.group(1)), m.group(3))
         hi = _rupees(float(m.group(2)), m.group(3))
-        return (min(lo, hi), max(lo, hi), m.group(0).strip())
-    m = _LPA_ONE.search(text or "")
-    if m:
+        if _plausible(lo, hi):
+            return (min(lo, hi), max(lo, hi), m.group(0).strip())
+    for m in _LPA_ONE.finditer(text):
+        if require_cue and not _is_wage(text, m):
+            continue
         v = _rupees(float(m.group(1)), m.group(2))
-        return (v, v, m.group(0).strip())
+        if _plausible(v, v):
+            return (v, v, m.group(0).strip())
     return (None, None, "")
 
 
@@ -110,13 +152,16 @@ def requirements(description: str) -> tuple[list[str], list[str]]:
 
 def enrich(job: RawJob) -> RawJob:
     """Fills the derived fields on a RawJob in place and returns it."""
-    blob = f"{job.title}\n{job.pay_text}\n{job.description}"
     if job.pay_min is None and job.pay_max is None:
-        lo, hi, text = parse_pay(blob)
+        # The board's own pay field is a stated salary. The description is prose, so it
+        # only counts when a salary word sits beside the number.
+        lo, hi, text = parse_pay(f"{job.title}\n{job.pay_text}")
+        if lo is None:
+            lo, hi, text = parse_pay(job.description, require_cue=True)
         job.pay_min, job.pay_max = lo, hi
-        if text and not job.pay_text:
-            job.pay_text = text
-    if not job.pay_text and job.pay_min:
+    # One rendering for every row. The raw match read "INR 150 l", which is not how
+    # anyone writes a salary.
+    if job.pay_min:
         job.pay_text = _pay_label(job.pay_min, job.pay_max)
     if not job.remote:
         job.remote = cities.is_remote(job.location) or cities.is_remote(job.description[:600])

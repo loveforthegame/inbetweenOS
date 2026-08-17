@@ -33,6 +33,17 @@ img.lg{width:16px;height:16px;border-radius:4px;object-fit:contain;background:#f
 
 /* ================= PRIMITIVES (Design_language_v2.md section 5) ================= */
 .card{background:var(--card);border:var(--border);border-radius:var(--r-card);box-shadow:var(--shadow-card);padding:16px}
+/* The blackboard. Used sparingly, only where a card is the thing you came to read:
+   the morning brief, and the one follow-up you get to send. The job kit's header
+   already does this and is where it came from. */
+.card.slate{background:var(--ink);color:var(--paper)}
+.card.slate .sec-h,.card.slate b,.card.slate h4{color:var(--paper)}
+.card.slate small,.card.slate .why,.card.slate p{color:var(--paper);opacity:.82}
+.card.slate a{color:var(--teal)}
+.card.slate .tag.plain{border-color:rgba(245,241,232,.4);color:var(--paper)}
+.card.slate .btn{background:var(--paper);color:var(--ink)}
+.card.slate #due-line{border-top-color:rgba(245,241,232,.35)}
+.card.slate .opener{background:rgba(245,241,232,.06);border-color:rgba(245,241,232,.35);color:var(--paper)}
 .btn{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:var(--r-pill);font-size:12px;font-weight:700;
   letter-spacing:.3px;color:var(--ink);background:var(--card);border:var(--border);box-shadow:var(--shadow-hard);
   transform:rotate(var(--tilt));transition:transform var(--dur-tap) var(--ease-spring),box-shadow var(--dur-tap) var(--ease-spring);min-height:30px}

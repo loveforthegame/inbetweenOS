@@ -56,7 +56,47 @@ def company_domain(job: Job, company: Company | None) -> str | None:
         d = _domain(url)
         if d:
             return d
-    return None
+    # Nothing in the posting carries the company's own domain, because the links all
+    # point at the job board. Rather than showing a dead rung, try the obvious domain
+    # and only use it if it actually answers.
+    return resolve_domain(company.slug if company else None, job.company_name)
+
+
+# Checked once per company per run of the app. A miss is remembered too, so a company
+# with no obvious domain is not looked up again on every job.
+_DOMAIN_CACHE: dict[str, str | None] = {}
+
+
+def resolve_domain(slug: str | None, name: str | None) -> str | None:
+    """The company's own domain, guessed from its name and then verified over the
+    network. A guess that has not answered is never returned."""
+    base = (slug or name or "").strip().lower()
+    base = re.sub(r"[^a-z0-9]", "", base)
+    if len(base) < 3:
+        return None
+    if base in _DOMAIN_CACHE:
+        return _DOMAIN_CACHE[base]
+
+    import httpx
+
+    from app.connectors.base import USER_AGENT
+
+    found = None
+    for host in (f"{base}.com", f"{base}.in", f"{base}.ai"):
+        try:
+            # ANY answer proves the host exists, which is the only thing this guess
+            # needs. Requiring a 2xx threw away swiggy.com, which answers 403 to
+            # anything that is not a browser.
+            httpx.head(
+                f"https://{host}", timeout=4.0, follow_redirects=True,
+                headers={"User-Agent": USER_AGENT},
+            )
+            found = host
+            break
+        except Exception:
+            continue
+    _DOMAIN_CACHE[base] = found
+    return found
 
 
 def verified_emails(job: Job) -> list[str]:
@@ -176,6 +216,9 @@ def _dash(rung: int, who: str, detail: str) -> dict[str, Any]:
         "confidence": "none",
         "action": "none",
         "value": DASH,
+        # Nothing is hidden, but a rung with nothing to click does not deserve the same
+        # room as one that opens. The panel collapses these behind one line.
+        "unresolved": True,
     }
 
 

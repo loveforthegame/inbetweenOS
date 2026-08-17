@@ -4,6 +4,7 @@
 import { api } from '../api.js';
 import { LOGOS } from '../assets/logos.js';
 import { errorHTML, esc, loadingHTML, switchHTML, toast, wireSwitches } from '../components/ui.js';
+import { brainTone, brainWord } from './onboarding.js';
 
 let data = null;
 
@@ -12,6 +13,7 @@ const logoImg = (k) => (k && LOGOS[k] ? `<img class="lg" src="${LOGOS[k]}" alt="
 function sourceRow(s) {
   const detail = s.status === 'failed'
     ? `last run failed: ${s.error || 'it did not answer'}`
+    : s.status === 'partial' ? `kept ${s.found} of ${s.fetched}, ${s.error || 'one board did not answer'}`
     : s.status === 'never' ? 'not run yet'
     : `last run kept ${s.found} of ${s.fetched}`;
   return `<div class="srow">
@@ -64,8 +66,8 @@ function screen(d) {
 
     <div class="sec" style="margin-top:36px"><span class="sec-h">The brain</span></div>
     <div class="srow">
-      <div class="t"><b>Claude</b><small>${esc(b.help)}</small></div>
-      <span class="tag ${b.active ? 'good' : 'warn'}">${esc(b.label)}</span>
+      <div class="t"><b>Claude</b><small>${esc(b.help)}${b.verified === false && b.checked ? ` · last call failed: ${esc(b.checked)}` : ''}</small></div>
+      <span class="tag ${brainTone(b)}">${esc(b.label)} · ${brainWord(b)}</span>
     </div>
     <div class="srow">
       <div class="t"><b>Models</b><small>everything carrying your name runs on ${esc(b.artifact_model)}, the rest on ${esc(b.base_model)}</small></div>

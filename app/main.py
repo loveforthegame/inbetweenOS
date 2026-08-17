@@ -7,11 +7,18 @@ a rewrite.
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+# A sync endpoint runs on a worker thread, and those get a small stack on Windows. The
+# hunt imports the aggregator stack on first use, and that import chain was deep enough
+# to overflow it: the process died with an access violation inside `typing`, no
+# traceback, mid-hunt. Set before any worker thread exists, so it applies to all of them.
+threading.stack_size(32 * 1024 * 1024)
+
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import jobs, onboarding, profile, settings, today, tracker
@@ -39,11 +46,27 @@ async def lifespan(app: FastAPI):
     s = get_settings()
     s.ensure_dirs()
     run_migrations()
+    _warm_imports()
     _arm_schedule(s.user_id)
     yield
     from app.services import scheduler
 
     scheduler.shutdown()
+
+
+def _warm_imports() -> None:
+    """Heavy optional imports happen here, on the main thread, before any request.
+
+    The hunt runs on a worker thread, and importing the aggregator package there ended
+    the process with an access violation and no traceback. Doing it once at startup
+    also means the first hunt is not the slowest one.
+    """
+    from app.connectors import jobspy_src
+
+    try:
+        jobspy_src.preload()
+    except Exception:
+        log.exception("aggregator preload failed, the hunt will report it as a source error")
 
 
 def _arm_schedule(user_id: str) -> None:
@@ -130,12 +153,49 @@ def health():
     }
 
 
-app.mount("/static", StaticFiles(directory=str(WEB)), name="static")
+class FreshFiles(StaticFiles):
+    """Serve the frontend without letting the browser keep it.
+
+    Chrome caches ES modules hard. After an update that meant the app on screen could be
+    the old one while the files on disk were new, which is a confusing bug to be handed
+    by your own laptop. Everything here is served from localhost, so there is nothing to
+    save by caching it.
+    """
+
+    def is_not_modified(self, *args, **kwargs) -> bool:  # noqa: D102
+        return False
+
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-store, must-revalidate"
+        return response
+
+
+app.mount("/static", FreshFiles(directory=str(WEB)), name="static")
+
+
+def _asset_stamp() -> str:
+    """Newest mtime under web/, as a short string.
+
+    A no-store header does not help once Chrome has the module graph in its disk cache:
+    it never asks again. Stamping the entry module's URL gives every edit a new URL, so
+    an updated app cannot be served as the old one.
+    """
+    newest = 0.0
+    for p in WEB.rglob("*"):
+        if p.suffix in {".js", ".css"}:
+            newest = max(newest, p.stat().st_mtime)
+    return str(int(newest))
+
+
+def _index_html() -> str:
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    return html.replace('src="/static/js/app.js"', f'src="/static/js/app.js?v={_asset_stamp()}"')
 
 
 @app.get("/")
 def index():
-    return FileResponse(WEB / "index.html")
+    return HTMLResponse(_index_html(), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/{path:path}")
@@ -144,4 +204,4 @@ def spa(path: str):
     the app rather than a 404 page nobody wants."""
     if path.startswith("api/"):
         return JSONResponse(status_code=404, content={"detail": "No such endpoint."})
-    return FileResponse(WEB / "index.html")
+    return HTMLResponse(_index_html(), headers={"Cache-Control": "no-store"})

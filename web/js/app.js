@@ -36,10 +36,10 @@ export function enterApp() {
   paintLogos();
 }
 
-export function enterOnboarding() {
+export function enterOnboarding(state) {
   document.getElementById('app').classList.remove('on');
   document.getElementById('ob').classList.add('on');
-  startOnboarding();
+  startOnboarding(state);
 }
 
 route('#/today', async () => { enterApp(); await renderToday(); });
@@ -48,18 +48,45 @@ route('#/tracker', async () => { enterApp(); await renderTracker(); });
 route('#/profile', async () => { enterApp(); await renderProfile(); });
 route('#/settings', async () => { enterApp(); await renderSettings(); });
 
+// The very first load once rendered a blank cream page: no error in the console, no
+// screen switched on. A request that hangs rather than fails never reaches the catch
+// below, so the page needs its own deadline.
+function bootWatchdog() {
+  return setTimeout(() => {
+    const shown = document.getElementById('ob').classList.contains('on')
+      || document.getElementById('app').classList.contains('on');
+    if (shown) return;
+    document.getElementById('app').classList.add('on');
+    document.getElementById('scr-today').innerHTML = errorHTML(
+      'The app did not answer. It may still be starting up.',
+      'boot-retry',
+    );
+    const btn = document.getElementById('boot-retry');
+    if (btn) btn.onclick = () => location.reload();
+  }, 8000);
+}
+
 async function boot() {
+  const watchdog = bootWatchdog();
   try {
     const ob = await api.get('/api/onboarding/state');
     await refreshIdentity();
+    clearTimeout(watchdog);
     if (!ob.onboarded) {
-      enterOnboarding();
+      // Everything was done but the last click never happened, usually a reload on the
+      // hunt screen. Setup is finished, so finish it rather than starting over.
+      if (ob.has_profile && ob.has_chunks && ob.has_chips && ob.has_hunted) {
+        await finishOnboarding();
+        return;
+      }
+      enterOnboarding(ob);
       // Onboarding owns the screen until it completes, but the router still runs so a
       // reload mid-setup lands somewhere real rather than on a blank page.
       return;
     }
     await startRouter();
   } catch (err) {
+    clearTimeout(watchdog);
     document.getElementById('app').classList.add('on');
     document.getElementById('scr-today').innerHTML = errorHTML(
       err.message || 'The app could not read its own database.',

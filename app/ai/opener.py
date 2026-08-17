@@ -11,6 +11,9 @@ from typing import Any
 
 from app.ai import client  # noqa: F401  (re-exported for callers that catch LLMUnavailable)
 
+# A cold message people actually read. The prompt asks for it; this enforces it.
+OPENER_MAX_CHARS = 480
+
 OPENER_SYSTEM = """You draft a short first message to one person about one role.
 
 You are given the candidate's verified fact-chunks, the role, and who they are writing
@@ -70,6 +73,9 @@ def draft(
         raise client.LLMUnavailable(
             "The opener came back empty. Try again, or copy the address and write it yourself."
         )
+    # The prompt says 400 characters and the model returned 893. Nobody reads a cold
+    # message that long, so the limit is applied here rather than requested there.
+    text = client.shorten(text, OPENER_MAX_CHARS)
     return {"text": text, "model": model, "chars": len(text)}
 
 
@@ -104,9 +110,11 @@ def coach(
     if not isinstance(payload, dict):
         raise client.LLMUnavailable("The model did not return a usable coaching card.")
     card = {
-        "question": str(payload.get("question") or "").strip(),
-        "answer": str(payload.get("answer") or "").strip(),
-        "optional_work": str(payload.get("optional_work") or payload.get("optional") or "").strip(),
+        "question": client.shorten(str(payload.get("question") or ""), 220),
+        "answer": client.shorten(str(payload.get("answer") or ""), 600),
+        "optional_work": client.shorten(
+            str(payload.get("optional_work") or payload.get("optional") or ""), 300
+        ),
         "model": model,
     }
     if not card["question"] and not card["answer"]:

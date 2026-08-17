@@ -63,21 +63,64 @@ def parse_cv(text: str, *, max_chunks: int = 12) -> dict[str, Any]:
         f"<cv>\n{trimmed[:24000]}\n</cv>"
     )
     payload, model = client.complete_json("parse_cv", prompt, system=SYSTEM, max_tokens=4000)
-    raw = payload.get("chunks", []) if isinstance(payload, dict) else (payload or [])
-    cleaned = []
+    raw = _chunk_list(payload)
+    cleaned, unreadable = [], []
     for c in raw[:max_chunks]:
+        if isinstance(c, str):
+            c = {"body": c}
         if not isinstance(c, dict):
+            unreadable.append({"title": "", "body": str(c)[:200], "reason": "not a fact-chunk"})
             continue
-        title = str(c.get("title") or "").strip()
+        title = _field(c, "title", "fact", "claim", "headline", "summary", "role", "name")
+        body = _field(c, "body", "detail", "details", "description", "text", "source", "evidence")
+        if not title and not body:
+            unreadable.append({"title": "", "body": str(c)[:200], "reason": "no text in it"})
+            continue
+        # A chunk that arrived under different key names is still the person's fact.
+        # Losing it because the model called it "fact" instead of "title" would throw
+        # away real work over vocabulary.
         if not title:
-            continue
+            title = body[:80] + ("..." if len(body) > 80 else "")
         cleaned.append(
             {
                 "kind": c.get("kind") if c.get("kind") in ("work", "project", "edu") else "work",
                 "title": title[:300],
-                "body": str(c.get("body") or "").strip(),
-                "tech": str(c.get("tech") or "").strip(),
+                "body": body,
+                "tech": _field(c, "tech", "stack", "tools", "technologies"),
             }
         )
     kept, dropped = _keep_only_grounded(cleaned, trimmed)
-    return {"chunks": kept, "dropped": dropped, "model": model}
+    return {"chunks": kept, "dropped": dropped + unreadable, "model": model}
+
+
+def _field(c: dict[str, Any], *names: str) -> str:
+    """First non-empty value among the names the model might have used. The prompt asks
+    for one vocabulary; models answer in their own, and a fact under the wrong key is
+    still a fact."""
+    for n in names:
+        v = c.get(n)
+        if isinstance(v, (list, tuple)):
+            v = " · ".join(str(x) for x in v if x)
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+    return ""
+
+
+def _chunk_list(payload: Any) -> list[Any]:
+    """The chunks, whatever the model wrapped them in: the asked-for key, a synonym,
+    a bare list, or a single object."""
+    if isinstance(payload, list):
+        return payload
+    if not isinstance(payload, dict):
+        return []
+    for key in ("chunks", "facts", "items", "results", "entries", "data"):
+        v = payload.get(key)
+        if isinstance(v, list):
+            return v
+    lists = [v for v in payload.values() if isinstance(v, list) and v]
+    if len(lists) == 1:
+        return lists[0]
+    # A single chunk returned unwrapped.
+    if any(k in payload for k in ("title", "fact", "body", "claim")):
+        return [payload]
+    return []

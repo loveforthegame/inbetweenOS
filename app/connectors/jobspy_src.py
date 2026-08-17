@@ -27,6 +27,44 @@ SITE_LOGOS = {
 }
 DEFAULT_SITES = ["naukri", "indeed", "glassdoor"]
 
+_scrape = None
+
+# Boards that were asked and returned nothing on the most recent fetch. The hunt reads
+# this to name them, so "2 kept" can never stand in for "one of these three refused".
+SILENT_SITES: list[str] = []
+
+
+def _scraper():
+    """Import once, and prefer to do it on the main thread.
+
+    Importing this package inside a request killed the server with an access violation
+    and no traceback: the hunt runs on a worker thread, and this import chain does not
+    survive being run there. `preload()` at startup moves the import to the main thread,
+    and this stays as the fallback for anything that reaches it first.
+    """
+    global _scrape
+    if _scrape is not None:
+        return _scrape
+    try:
+        from jobspy import scrape_jobs  # type: ignore
+    except Exception as exc:
+        raise SourceUnavailable(
+            "The aggregator scraper is not installed. Install it once with: "
+            f"pip install 'inbetween[aggregators]' ({exc})"
+        )
+    _scrape = scrape_jobs
+    return _scrape
+
+
+def preload() -> bool:
+    """Called at startup, on the main thread. False simply means the optional package
+    is not installed, which is a normal install."""
+    try:
+        _scraper()
+        return True
+    except SourceUnavailable:
+        return False
+
 
 def available() -> bool:
     try:
@@ -59,13 +97,7 @@ def fetch(
     hours_old: int = 336,
     is_remote: bool = False,
 ) -> list[RawJob]:
-    try:
-        from jobspy import scrape_jobs  # type: ignore
-    except Exception as exc:
-        raise SourceUnavailable(
-            "The aggregator scraper is not installed. Install it once with: "
-            f"pip install 'inbetween[aggregators]' ({exc})"
-        )
+    scrape_jobs = _scraper()
 
     use = [s for s in (sites or DEFAULT_SITES) if s in SITES] or DEFAULT_SITES
     try:
@@ -83,7 +115,14 @@ def fetch(
         raise SourceUnavailable(f"The aggregators did not answer ({exc.__class__.__name__}: {exc})")
 
     if df is None or len(df) == 0:
+        SILENT_SITES[:] = list(use)
         return []
+
+    # Which of the boards we asked actually came back with rows. The scraper logs a
+    # board's 403 or captcha demand and returns the rest, so without this the app
+    # reported "ok" and a green dot for Naukri on a run where Naukri refused outright.
+    answered = {str(s).lower() for s in df.get("site", [])}
+    SILENT_SITES[:] = [s for s in use if s not in answered]
 
     out: list[RawJob] = []
     for _, row in df.iterrows():

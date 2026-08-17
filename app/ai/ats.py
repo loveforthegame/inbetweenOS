@@ -54,8 +54,15 @@ def assess(template: dict[str, Any]) -> dict[str, Any]:
         return fallback
     if not isinstance(payload, dict):
         return fallback
+    # A measured fact outranks an opinion. The two-column problem was measured on
+    # upload, the model then answered `problem: null`, and the page said "nothing to
+    # fix" about a CV the app had already flagged. Measurement wins; the model's
+    # wording is kept when it agrees there is something to say.
+    problem = (payload.get("problem") or "").strip() or None
+    if measured and not problem:
+        problem = measured
     return {
-        "problem": (payload.get("problem") or "").strip() or None,
+        "problem": problem,
         "safe": (payload.get("safe") or "").strip() or fallback["safe"],
         "recommend": payload.get("recommend") if payload.get("recommend") in ("mirror", "safe") else fallback["recommend"],
         "model": model,

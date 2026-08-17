@@ -101,13 +101,23 @@ def preference_fit(job: dict[str, Any], criteria: dict[str, Any]) -> tuple[float
     """How well the job matches the chips, beyond the pass/fail the door already did.
     Each check contributes equally, and a check the user did not ask for is skipped."""
     checks: list[tuple[bool, str]] = []
-    if criteria.get("cities"):
-        checks.append((job.get("city") in criteria["cities"], f"city {job.get('city') or 'unstated'}"))
-    if criteria.get("remote"):
-        checks.append((bool(job.get("remote")), "remote"))
+    # Where is ONE question. Asking for "Bengaluru or remote" and then docking a
+    # Bengaluru job for not being remote scored the user's own answer as a miss.
+    wants_city = list(criteria.get("cities") or [])
+    wants_remote = bool(criteria.get("remote"))
+    if wants_city or wants_remote:
+        in_city = job.get("city") in wants_city if wants_city else False
+        is_remote = bool(job.get("remote"))
+        where = "remote" if (is_remote and not in_city) else f"city {job.get('city') or 'unstated'}"
+        checks.append((in_city or (wants_remote and is_remote), where))
     if criteria.get("pay_min"):
         pay = job.get("pay_max") or job.get("pay_min")
-        checks.append((bool(pay and pay >= criteria["pay_min"]), "pay floor"))
+        # A posting with no salary has not failed the floor, it just cannot be checked.
+        # Counting it as a failure punished the majority of Indian ads for being quiet.
+        if pay:
+            checks.append((pay >= criteria["pay_min"], "pay floor"))
+    if criteria.get("max_age_days") and job.get("age_days") is not None:
+        checks.append((job["age_days"] <= criteria["max_age_days"], "posted recently"))
     for term in criteria.get("prefer") or []:
         blob = f"{job.get('title', '')} {job.get('company_name', '')} {job.get('description', '')[:2500]}"
         hit = bool(re.search(re.escape(term).replace(r"\ ", r"\s+"), blob, re.I)) or (
@@ -135,15 +145,26 @@ def score(
     embedding model is not installed."""
     factors: list[Factor] = []
 
-    frac, hit, miss = _coverage(required, kb_text)
-    factors.append(
-        Factor(
-            "required", LABELS["required"], WEIGHTS["required"], frac * WEIGHTS["required"],
-            note=f"{len(hit)} of {len(required)} covered by your chunks" if required
-            else "the posting names no required skills",
-            evidence=hit,
+    if required:
+        frac, hit, _ = _coverage(required, kb_text)
+        factors.append(
+            Factor(
+                "required", LABELS["required"], WEIGHTS["required"], frac * WEIGHTS["required"],
+                note=f"{len(hit)} of {len(required)} covered by your chunks",
+                evidence=hit,
+            )
         )
-    )
+    else:
+        # An ad that lists no skills has not been matched, it has been skipped. Scoring
+        # it 30 out of 30 handed 45 free points to the vaguest postings and put a
+        # Program Manager ad above every real Product Manager one. Nothing to check
+        # means nothing to score, so the weight moves to the factors that did compute.
+        factors.append(
+            Factor(
+                "required", LABELS["required"], WEIGHTS["required"], 0.0, available=False,
+                note="the posting names no required skills, so this cannot be scored",
+            )
+        )
 
     if similarity is None:
         factors.append(
@@ -162,23 +183,37 @@ def score(
             )
         )
 
-    frac_p, hit_p, _ = _coverage(preferred, kb_text)
-    factors.append(
-        Factor(
-            "preferred", LABELS["preferred"], WEIGHTS["preferred"], frac_p * WEIGHTS["preferred"],
-            note=f"{len(hit_p)} of {len(preferred)} covered" if preferred
-            else "the posting names no preferred skills",
-            evidence=hit_p,
+    if preferred:
+        frac_p, hit_p, _ = _coverage(preferred, kb_text)
+        factors.append(
+            Factor(
+                "preferred", LABELS["preferred"], WEIGHTS["preferred"], frac_p * WEIGHTS["preferred"],
+                note=f"{len(hit_p)} of {len(preferred)} covered",
+                evidence=hit_p,
+            )
         )
-    )
+    else:
+        factors.append(
+            Factor(
+                "preferred", LABELS["preferred"], WEIGHTS["preferred"], 0.0, available=False,
+                note="the posting names no preferred skills, so this cannot be scored",
+            )
+        )
 
+    # Overlap, measured against the smaller side. The old version asked how many of the
+    # ad's 40 words appear in the knowledge base, so a person with a short knowledge
+    # base scored near zero on every job no matter how well they fit. It was asking
+    # whether your CV contains the job ad.
     job_kw = _keywords(f"{job.get('title', '')} {job.get('description', '')}")
-    kw_frac, kw_hit, _ = _coverage(job_kw, kb_text)
+    kb_kw = _keywords(kb_text, limit=200)
+    shared = [w for w in job_kw if w in set(kb_kw)]
+    denom = min(len(job_kw), max(len(kb_kw), 1)) or 1
+    kw_frac = min(1.0, len(shared) / denom)
     factors.append(
         Factor(
             "keywords", LABELS["keywords"], WEIGHTS["keywords"], kw_frac * WEIGHTS["keywords"],
-            note=f"{len(kw_hit)} of {len(job_kw)} of the ad's own words appear in your knowledge base",
-            evidence=kw_hit,
+            note=f"{len(shared)} words in common with the ad",
+            evidence=shared,
         )
     )
 

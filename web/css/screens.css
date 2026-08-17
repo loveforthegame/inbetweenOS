@@ -52,6 +52,9 @@
 .job .t h4{font-size:13px;font-weight:700;line-height:1.4}
 .job .t h4 .tag{margin-left:8px;vertical-align:middle}
 .job .t .meta{font-size:11px;opacity:.7;margin-top:2px;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+/* Age is on every row now. Past a fortnight it is usually a filled job, so it says so
+   rather than reading like any other piece of meta. */
+.job .meta .age.stale{color:var(--pink);opacity:1;font-weight:700}
 .job .t .why{font-size:10.5px;margin-top:4px}
 .job .t .why span{background:var(--yellow);padding:.05em .3em;border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .job .fac{font-size:10px;opacity:.65;text-align:right;line-height:1.8;white-space:nowrap}
@@ -210,6 +213,14 @@
 .field input{width:100%;border:none;border-bottom:2px dashed var(--ink);padding:6px 1px;font-size:12.5px;background:transparent}
 .field input:focus{outline:none;border-bottom-color:var(--pink);border-bottom-style:solid}
 .field small{font-size:10px;opacity:.6;margin-top:3px;display:block}
+/* A chosen band and chosen families, because both drive filters and a typed value that
+   parses as nothing switches a filter off silently. */
+.field select{width:100%;border:none;border-bottom:2px dashed var(--ink);padding:6px 1px;font-size:12.5px;
+  background:transparent;color:var(--ink);font-family:var(--font);appearance:none}
+.field select:focus{outline:none;border-bottom-color:var(--pink);border-bottom-style:solid}
+.pickrow{display:flex;flex-wrap:wrap;gap:5px;padding:4px 0 2px}
+.pickrow .pick{font-size:10.5px;padding:3px 9px;border-radius:var(--r-pill);border:1.5px dashed var(--ink);opacity:.55}
+.pickrow .pick.on{opacity:1;background:var(--yellow);border-style:solid;font-weight:700}
 
 /* ================= SETTINGS ================= */
 .srow{display:flex;align-items:center;gap:12px;padding:12px 2px;font-size:12px}
