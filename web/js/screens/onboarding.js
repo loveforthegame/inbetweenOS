@@ -274,6 +274,7 @@ async function obParse(f) {
       <span class="type">${esc(c.kind)}</span>
       <div class="t"><b>${esc(c.title)}</b><span>${esc(c.body)}</span></div>
       <button data-drop="${i}">remove</button></div>`).join('')}
+    ${r.capped ? `<p class="ob-note">An upload keeps the ${r.max_chunks} strongest facts. ${r.capped} more were left out. You can type any of them in below.</p>` : ''}
     ${r.dropped.length ? `<p class="ob-note">${r.dropped.length} line(s) were thrown away before you saw them: ${esc(r.dropped.map((d) => d.reason).join('; '))}</p>` : ''}
     ${r.proposed.length ? `<button class="btn btn-hero" id="ob-save-chunks" style="margin-top:12px">Save these chunks</button>` : ''}`;
   zone.querySelectorAll('[data-drop]').forEach((b) => (b.onclick = () => {

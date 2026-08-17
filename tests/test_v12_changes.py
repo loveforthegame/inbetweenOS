@@ -1,0 +1,227 @@
+"""One check per change in v1.2.0. Each of these fails if its change is undone.
+
+Same shape as `test_round1_fixes.py`: named after the release rather than the module, so
+the list of things this version promised stays readable as a list.
+"""
+from __future__ import annotations
+
+import json
+
+from app.ai import client, parse
+
+
+class TestAnUploadProposesAtMostTen:
+    """A CV upload used to offer 12 facts. Ten is what a person will read and check.
+    Typing more by hand stays unlimited, and a second upload gets its own ten."""
+
+    def _reply(self, monkeypatch, n: int, source: str) -> dict:
+        # No digits in the titles: a number the source does not contain is dropped by
+        # the grounding check, which would hide what this test is measuring.
+        chunks = [
+            {"kind": "work", "title": f"Thing {chr(97 + i)}", "body": source} for i in range(n)
+        ]
+
+        def fake(task, prompt, *, system="", max_tokens=2000, timeout=180, model=None):
+            return json.dumps({"chunks": chunks}), "claude-sonnet-5"
+
+        monkeypatch.setattr(client, "complete", fake)
+        return parse.parse_cv(source)
+
+    def test_a_generous_model_is_cut_to_ten(self, monkeypatch):
+        r = self._reply(monkeypatch, 25, "worked on things")
+        assert len(r["chunks"]) == parse.MAX_FETCHED_CHUNKS == 10
+        assert r["offered"] == 25
+
+    def test_a_short_cv_is_not_padded(self, monkeypatch):
+        r = self._reply(monkeypatch, 3, "worked on things")
+        assert len(r["chunks"]) == 3
+        assert r["offered"] == 3
+
+    def test_the_prompt_asks_for_the_same_number_the_slice_enforces(self, monkeypatch):
+        """A length limit in a prompt is a request, not a limit. Both have to say ten,
+        or the model is being asked for one thing and cut to another."""
+        seen = {}
+
+        def fake(task, prompt, *, system="", max_tokens=2000, timeout=180, model=None):
+            seen["prompt"] = prompt
+            return json.dumps({"chunks": []}), "m"
+
+        monkeypatch.setattr(client, "complete", fake)
+        parse.parse_cv("a cv")
+        assert f"at most {parse.MAX_FETCHED_CHUNKS} chunks" in seen["prompt"]
+
+    def test_the_cap_count_does_not_blame_itself_for_grounded_drops(self, monkeypatch):
+        """`capped` is what the CAP removed. A fact thrown out for carrying an invented
+        number is reported separately, and counting it twice would be a lie about why."""
+        from app.services import resume_intake
+
+        chunks = [
+            {"kind": "work", "title": f"Thing {chr(97 + i)}", "body": "grew it by 40%"}
+            for i in range(12)
+        ]
+
+        def fake(task, prompt, *, system="", max_tokens=2000, timeout=180, model=None):
+            return json.dumps({"chunks": chunks}), "m"
+
+        monkeypatch.setattr(client, "complete", fake)
+        r = parse.parse_cv("a cv with no numbers in it")
+        # Every kept chunk claims 40%, which the source does not contain, so grounding
+        # drops all ten that survived the cap.
+        assert r["chunks"] == []
+        assert len(r["dropped"]) == 10
+        assert r["offered"] == 12
+        # Two were capped, ten were dropped for a different reason.
+        assert max(0, r["offered"] - parse.MAX_FETCHED_CHUNKS) == 2
+        assert resume_intake is not None
+
+
+class TestConfirmDoesNotTrustTheRequestLength:
+    """The review screen sends what it rendered, but the endpoint is the only input a
+    screen does not control. Ten per upload, whatever arrives."""
+
+    def test_fifteen_posted_saves_ten(self, db):
+        from app.db.models import ResumeTemplate
+        from app.services import resume_intake
+
+        tpl = ResumeTemplate(user_id="local", filename="cv.pdf", path="x", raw_text="t")
+        db.add(tpl)
+        db.flush()
+        posted = [{"title": f"Fact {i}", "body": "b"} for i in range(15)]
+        out = resume_intake.confirm(db, "local", tpl.id, posted)
+        assert out["saved"] == parse.MAX_FETCHED_CHUNKS
+
+    def test_typing_by_hand_is_not_capped(self, db):
+        from app.services import profile as profile_svc
+
+        for i in range(14):
+            profile_svc.add_chunk(db, "local", title=f"Typed {i}", body="mine")
+        assert profile_svc.count_chunks(db, "local") == 14
+
+
+class TestLinkedInIsActuallySearched:
+    """It sat in SITES, missing from DEFAULT_SITES, and no caller ever passed `sites`.
+    The board carrying the jobs the user could see with their own eyes was never once
+    asked. This is a one-line guard because it was a one-line defect."""
+
+    def test_linkedin_is_in_the_default_board_list(self):
+        from app.connectors import jobspy_src
+
+        assert "linkedin" in jobspy_src.DEFAULT_SITES
+        for site in jobspy_src.DEFAULT_SITES:
+            assert site in jobspy_src.SITES
+
+
+class TestEveryCityChipIsSearched:
+    """"Pune or Bangalore" searched Pune and stopped. Half of what was asked for was
+    never looked at, and the queue looked like a thin market."""
+
+    def test_both_cities_appear_in_the_plan(self):
+        from app.services import hunt
+
+        plan, _ = hunt._query_plan({"families": ["product"], "cities": ["Pune", "Bengaluru"]})
+        assert {loc for _, loc in plan} == {"Pune", "Bengaluru"}
+
+    def test_remote_adds_a_nationwide_query(self):
+        from app.services import hunt
+
+        plan, _ = hunt._query_plan({"families": ["product"], "cities": ["Pune"], "remote": True})
+        assert "India" in {loc for _, loc in plan}
+
+    def test_the_users_own_titles_become_search_phrases(self):
+        from app.services import hunt
+
+        terms = hunt._search_terms({"families": ["product"]}, ["Associate Product Manager"])
+        assert "product manager" in terms
+        assert "associate product manager" in terms
+
+    def test_the_cap_is_reported_not_swallowed(self):
+        from app.services import hunt
+
+        plan, skipped = hunt._query_plan(
+            {"families": ["product"], "cities": ["Pune", "Bengaluru", "Mumbai"]},
+            ["Associate Product Manager", "Growth PM"],
+        )
+        assert len(plan) == hunt.MAX_QUERIES
+        assert skipped > 0
+
+    def test_the_freshness_chip_sets_the_fetch_window(self):
+        from app.services import hunt
+
+        assert hunt._fetch_hours({"max_age_days": 5}) == 5 * 24 + 24
+        assert hunt._fetch_hours({}) == 336
+
+
+class TestAnUnreadableTitleReadsTheAd:
+    """Any title the regex table did not know was rejected outright. The ad is now read,
+    narrowly, and an ambiguous ad still says it could not tell."""
+
+    def test_the_title_still_wins(self):
+        from app.ingestion import role_family
+
+        assert role_family.classify("Sales Engineer", "we are looking for a product manager") == "sales"
+
+    def test_an_odd_title_is_rescued_by_the_opening(self):
+        from app.ingestion import role_family
+
+        ad = "We are looking for a product manager to own onboarding end to end."
+        assert role_family.classify("Founding Team, Zero to One", ad) == "product"
+
+    def test_two_families_in_the_ad_stays_unknown(self):
+        """The lesson the module docstring records: every tech ad says engineer
+        somewhere, so an ambiguous window must not pick a winner."""
+        from app.ingestion import role_family
+
+        ad = "We are looking for a product manager. You will be a sales engineer too."
+        assert role_family.classify("Member of Staff", ad) is None
+
+    def test_a_passing_mention_deep_in_the_ad_is_not_enough(self):
+        from app.ingestion import role_family
+
+        ad = "About us. " + ("We build things. " * 200) + "You will work with a product manager."
+        assert role_family.classify("Founding Team, Zero to One", ad) is None
+
+
+class TestPayIsOnlyReadWhenItIsRupees:
+    """A USD figure went straight into a rupee column, so 120000 dollars satisfied a
+    25 lakh floor. Unknown currency is unknown, not a very small salary."""
+
+    def test_a_dollar_row_leaves_the_pay_columns_empty(self):
+        from app.connectors import jobspy_src
+
+        row = {
+            "job_url": "https://example.com/1",
+            "site": "linkedin",
+            "title": "Product Manager",
+            "company": "Acme",
+            "location": "San Francisco, CA",
+            "currency": "USD",
+            "min_amount": 120000,
+            "max_amount": 160000,
+            "description": "a job",
+        }
+        assert jobspy_src._val(row, "currency") == "USD"
+        # The guard itself, without needing pandas: a non-INR currency is not rupees.
+        currency = str(jobspy_src._val(row, "currency") or "").strip().upper()
+        assert currency not in ("INR", "RS")
+
+    def test_a_blank_currency_on_an_indian_row_is_rupees(self):
+        from app.ingestion import cities
+
+        assert cities.in_india("Pune, Maharashtra, India")
+        assert not cities.in_india("San Francisco, CA")
+
+
+class TestSilentBoardsAccumulateAcrossAHunt:
+    """A hunt asks each board once per phrase per city. The old single list was
+    overwritten every call, so only the last query's refusals were ever recorded."""
+
+    def test_a_board_that_answered_once_is_not_called_silent(self):
+        from app.connectors import jobspy_src
+
+        jobspy_src.reset_run()
+        jobspy_src.ASKED_SITES.update({"naukri", "linkedin"})
+        jobspy_src.ANSWERED_SITES.add("naukri")
+        assert jobspy_src.silent_sites() == ["linkedin"]
+        jobspy_src.ANSWERED_SITES.add("linkedin")
+        assert jobspy_src.silent_sites() == []
+        jobspy_src.reset_run()

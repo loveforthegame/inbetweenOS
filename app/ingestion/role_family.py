@@ -111,16 +111,41 @@ TARGET_FAMILIES = frozenset({"product", "ai-ml", "data", "devops", "design", "so
 _COMPILED = {fam: [re.compile(p, re.I) for p in pats] for fam, pats in FAMILIES.items()}
 
 
+# Where an ad names its own role: the opening, and any sentence that introduces it.
+# Deliberately not the whole posting, which is the mistake the docstring above records.
+_OPENING = 600
+_NAMING = re.compile(
+    r"(?:looking for|hiring|seeking|searching for|join us as|the role of|as an?|you will be)"
+    r"[^.\n]{0,120}",
+    re.I,
+)
+
+
+def _naming_window(description: str) -> str:
+    d = description or ""
+    return " ".join([d[:_OPENING]] + _NAMING.findall(d[:6000])[:6])
+
+
 def classify(title: str, description: str = "") -> str | None:
-    """The title decides. `description` is accepted so callers do not have to change,
-    and is deliberately unused: see the module docstring."""
+    """The title decides. The ad is read only when the title says nothing at all.
+
+    The fallback is narrow on purpose. A first cut read the whole posting, and every tech
+    company's ad says "engineer" somewhere, so a copywriter and a Deal Desk Analyst landed
+    in a queue asked for as product plus software. So: only the opening and the sentences
+    that introduce the role, and only when exactly ONE family matches there. Two families
+    in the window means the ad did not say either, and unknown stays unknown.
+    """
     t = title or ""
-    if not t.strip():
+    if t.strip():
+        for fam in ORDER:
+            if any(rx.search(t) for rx in _COMPILED[fam]):
+                return fam
+
+    window = _naming_window(description)
+    if not window.strip():
         return None
-    for fam in ORDER:
-        if any(rx.search(t) for rx in _COMPILED[fam]):
-            return fam
-    return None
+    hits = [fam for fam in ORDER if any(rx.search(window) for rx in _COMPILED[fam])]
+    return hits[0] if len(hits) == 1 else None
 
 
 def families_in_sentence(text: str) -> list[str]:

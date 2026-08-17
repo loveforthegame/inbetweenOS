@@ -29,6 +29,13 @@ title is short, under 60 characters. body is one or two sentences from the docum
 tech is a short list separated by " · ", or "" when the document names none."""
 
 
+# How many facts one upload may propose. A product cap, not a model limit: ten is what a
+# person will actually read and check before saving. Typing more by hand stays unlimited,
+# and a second upload gets its own ten.
+# ponytail: a flat number, the same for a one page CV and a ten page one. The ceiling is
+# that a long career gets truncated; the upgrade path is to scale it with the page count.
+MAX_FETCHED_CHUNKS = 10
+
 _NUM = re.compile(r"\d[\d,.]*\s*(?:%|k|m|bn|cr|l|lakh|crore|x)?", re.I)
 
 
@@ -51,8 +58,8 @@ def _keep_only_grounded(chunks: list[dict[str, Any]], source: str) -> tuple[list
     return kept, dropped
 
 
-def parse_cv(text: str, *, max_chunks: int = 12) -> dict[str, Any]:
-    """Returns {"chunks": [...], "dropped": [...], "model": "..."}. Raises
+def parse_cv(text: str, *, max_chunks: int = MAX_FETCHED_CHUNKS) -> dict[str, Any]:
+    """Returns {"chunks": [...], "dropped": [...], "offered": int, "model": "..."}. Raises
     client.LLMUnavailable when there is no backend, so the caller can offer the manual
     path instead of pretending."""
     trimmed = (text or "").strip()
@@ -64,6 +71,8 @@ def parse_cv(text: str, *, max_chunks: int = 12) -> dict[str, Any]:
     )
     payload, model = client.complete_json("parse_cv", prompt, system=SYSTEM, max_tokens=4000)
     raw = _chunk_list(payload)
+    # The prompt asks for at most max_chunks and the slice enforces it. Both, because a
+    # length limit in a prompt is a request: asked for 400 characters, got 893.
     cleaned, unreadable = [], []
     for c in raw[:max_chunks]:
         if isinstance(c, str):
@@ -90,7 +99,14 @@ def parse_cv(text: str, *, max_chunks: int = 12) -> dict[str, Any]:
             }
         )
     kept, dropped = _keep_only_grounded(cleaned, trimmed)
-    return {"chunks": kept, "dropped": dropped + unreadable, "model": model}
+    return {
+        "chunks": kept,
+        "dropped": dropped + unreadable,
+        # What the model actually offered, before the cap. The screen says so when it was
+        # more than we kept, rather than letting the extra facts vanish without a word.
+        "offered": len(raw),
+        "model": model,
+    }
 
 
 def _field(c: dict[str, Any], *names: str) -> str:

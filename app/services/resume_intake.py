@@ -210,11 +210,16 @@ def ingest(db: Session, user_id: str, filename: str, data: bytes) -> dict[str, A
 
     proposed: list[dict[str, Any]] = []
     dropped: list[dict[str, Any]] = []
+    offered = 0
     note = ""
     model_used = None
     try:
         result = ai_parse.parse_cv(text)
         proposed, dropped, model_used = result["chunks"], result["dropped"], result["model"]
+        offered = result["offered"]
+        # The cap again, on the way out. parse_cv already slices, and this is the value
+        # the screen renders, so it is the one that has to be right.
+        proposed = proposed[: ai_parse.MAX_FETCHED_CHUNKS]
     except client.LLMUnavailable as exc:
         note = (
             f"{exc} The file is saved and its layout is learned. "
@@ -234,6 +239,11 @@ def ingest(db: Session, user_id: str, filename: str, data: bytes) -> dict[str, A
         "proposed": proposed,
         "dropped": dropped,
         "note": note,
+        # Only what the CAP removed. Facts dropped for carrying an invented number are
+        # reported separately in `dropped`, and counting them here would blame the cap
+        # for someone else's work.
+        "capped": max(0, offered - ai_parse.MAX_FETCHED_CHUNKS),
+        "max_chunks": ai_parse.MAX_FETCHED_CHUNKS,
         "model": model_used,
     }
 
@@ -245,7 +255,10 @@ def confirm(db: Session, user_id: str, template_id: int, chunks: list[dict[str, 
     if tpl is None or tpl.user_id != user_id:
         raise LookupError("That upload is no longer here. Upload the file again.")
     saved = []
-    for c in chunks:
+    # The cap is enforced here too, because the request body is the one input a screen
+    # does not control. Ten per upload, whatever arrives. Typing chunks by hand goes
+    # through add_chunk and is not capped.
+    for c in chunks[: ai_parse.MAX_FETCHED_CHUNKS]:
         title = str(c.get("title") or "").strip()
         if not title:
             continue

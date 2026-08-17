@@ -365,11 +365,15 @@ class TestPayParsingNeverEndsAHunt:
         assert db.query(Job).count() == 1, "the second posting must still be stored"
 
 
-class TestRoleFamilyUsesTheTitleOnly:
+class TestRoleFamilyTrustsTheTitleFirst:
     """A first cut fell back to the job ad when the title was unclear, and every tech
     company's ad says "engineer" somewhere. A copywriter, a Deal Desk Analyst and a
     Business Development Representative all reached a queue asked for as product plus
-    software. Seen once on 3,491 real postings, so it is a check now."""
+    software. Seen once on 3,491 real postings, so it is a check now.
+
+    v1.2 reads the ad again, but only when the title says nothing at all, only in the
+    opening and the sentences that introduce the role, and only when exactly one family
+    is named there. Every case below still holds."""
 
     TECH_AD = (
         "About us: we are a fast growing engineering-led company. Our developers ship "
@@ -417,4 +421,6 @@ class TestRoleFamilyUsesTheTitleOnly:
     def test_an_unreadable_title_still_gets_an_actionable_reason(self, raw_job):
         criteria = {"families": ["product", "software"], "exclude": [], "cities": [], "prefer": []}
         v = relevance.check(raw_job(title="Future Territory Managers"), criteria)
-        assert not v.keep and "does not say what kind of role" in v.reason
+        # The ad is read as a fallback now, so the reason says both were tried.
+        assert not v.keep and "what kind of role" in v.reason
+        assert "the ad" in v.reason

@@ -169,6 +169,7 @@ async function uploadCV(file) {
     ${r.note ? `<p class="ob-note">${esc(r.note)}</p>` : ''}
     ${r.proposed.length ? `<p style="font-size:10.5px;color:var(--teal);margin:8px 0 4px;font-weight:700">parsed ${r.proposed.length} chunks · only facts found in the document, nothing invented</p>` : ''}
     <div id="parse-rows">${rows}</div>
+    ${r.capped ? `<p class="ob-note">An upload keeps the ${r.max_chunks} strongest facts. ${r.capped} more were left out. Add any of them by hand.</p>` : ''}
     ${dropped}
     <div style="display:flex;gap:8px;margin-top:14px">
       <button class="btn btn-hero" id="save-chunks" ${r.proposed.length ? '' : 'disabled style="opacity:.4"'}>Save these chunks</button>

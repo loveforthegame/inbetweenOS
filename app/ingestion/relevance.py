@@ -72,8 +72,8 @@ def check(job: RawJob, criteria: dict[str, Any], *, experience_band: str = "") -
         if fam is None:
             return Verdict(
                 False,
-                f"the title does not say what kind of role this is, and your chip asks "
-                f"for {' + '.join(wanted)}",
+                f"the title and the ad both fail to say what kind of role this is, and "
+                f"your chip asks for {' + '.join(wanted)}",
             )
         if fam not in wanted:
             return Verdict(False, f"{fam} role, and your chip asks for {' + '.join(wanted)}")

@@ -11,6 +11,7 @@ from __future__ import annotations
 import concurrent.futures as cf
 import datetime as dt
 import logging
+import re
 from typing import Any, Callable
 
 from sqlalchemy import func, select
@@ -139,27 +140,131 @@ def _fetch_ats(db: Session, user_id: str) -> tuple[list[RawJob], int, list[str]]
     return jobs, len(companies), errors
 
 
-def _search_terms(criteria: dict[str, Any]) -> list[str]:
+MAX_TERMS = 6
+MAX_LOCATIONS = 3
+JOBSPY_RESULTS = 50
+# Every query is a round trip to four boards, so the pairs of phrase and city are capped
+# rather than the two lists separately. Six phrases across three cities would be eighteen
+# round trips and a hunt nobody waits for.
+MAX_QUERIES = 10
+
+FAMILY_WORDS = {
+    "product": "product manager",
+    "software": "software engineer",
+    "ai-ml": "machine learning engineer",
+    "data": "data engineer",
+    "devops": "devops engineer",
+    "design": "product designer",
+}
+
+# The rank words a person actually types into a job site, on top of the plain family
+# term. Six generic phrases found the generic postings and missed the ones worth having.
+FAMILY_VARIANTS = {
+    "product": ["senior product manager", "associate product manager", "growth product manager"],
+    "software": ["backend engineer", "full stack engineer", "senior software engineer"],
+    "ai-ml": ["ai engineer", "applied scientist"],
+    "data": ["analytics engineer", "data scientist"],
+    "devops": ["site reliability engineer", "platform engineer"],
+    "design": ["ux designer", "senior product designer"],
+}
+
+
+def _own_titles(db: Session, user_id: str) -> list[str]:
+    """The job titles in the user's own knowledge base, newest first. Their words are
+    better search terms than our six generic ones."""
+    from app.db.models import KbChunk
+
+    rows = db.scalars(
+        select(KbChunk)
+        .where(KbChunk.user_id == user_id, KbChunk.kind == "work")
+        .order_by(KbChunk.id.desc())
+    )
+    return [c.title for c in rows][:6]
+
+
+def _search_terms(criteria: dict[str, Any], titles: list[str] | None = None) -> list[str]:
+    """The phrases the aggregators are asked for. The family word first, because it is the
+    broadest, then the user's own job titles, then the common variants of that family.
+
+    Order matters: the list is cut to MAX_TERMS and every term costs a round trip.
+    """
     fams = criteria.get("families") or ["software"]
-    words = {
-        "product": "product manager",
-        "software": "software engineer",
-        "ai-ml": "machine learning engineer",
-        "data": "data engineer",
-        "devops": "devops engineer",
-        "design": "product designer",
-    }
-    return [words.get(f, f) for f in fams][:3]
+    terms: list[str] = [FAMILY_WORDS.get(f, f) for f in fams]
+
+    # Their own titles. "Associate Product Manager" finds postings that "product manager"
+    # sorts to page nine.
+    for t in titles or []:
+        cleaned = re.sub(r"\s*[|,@].*$", "", (t or "")).strip().lower()
+        if 3 < len(cleaned) <= 40:
+            terms.append(cleaned)
+
+    for f in fams:
+        terms.extend(FAMILY_VARIANTS.get(f, []))
+
+    seen: set[str] = set()
+    out: list[str] = []
+    for t in terms:
+        if t and t not in seen:
+            seen.add(t)
+            out.append(t)
+    return out[:MAX_TERMS]
 
 
-def _fetch_jobspy(criteria: dict[str, Any]) -> list[RawJob]:
-    location = (criteria.get("cities") or ["India"])[0]
+def _search_locations(criteria: dict[str, Any]) -> list[str]:
+    """Every city chip, not just the first. "Pune or Bangalore" searched only Pune, so
+    half of what the user asked for was never looked at."""
+    cities_wanted = list(criteria.get("cities") or [])
+    if criteria.get("remote"):
+        # Remote roles are not filed under a city. Without a nationwide query they only
+        # turn up when a listing happens to name one.
+        cities_wanted.append("India")
+    return (cities_wanted or ["India"])[:MAX_LOCATIONS]
+
+
+def _fetch_hours(criteria: dict[str, Any]) -> int:
+    """Match the freshness chip. Asking for two weeks and then binning nine days of it at
+    the door spent the result budget on rows that could never be shown. One day of slack
+    covers a posting date that lands a few hours out."""
+    days = criteria.get("max_age_days")
+    if not days:
+        return 336
+    return max(24, min(336, int(days) * 24 + 24))
+
+
+def _query_plan(criteria: dict[str, Any], titles: list[str] | None = None) -> tuple[list[tuple[str, str]], int]:
+    """Every (phrase, city) pair worth asking for, best first, cut to MAX_QUERIES.
+
+    Returns the plan and how many pairs were cut, because a hunt that quietly stopped
+    early reads exactly like a hunt that found everything.
+    """
+    terms = _search_terms(criteria, titles)
+    locations = _search_locations(criteria)
+    pairs = [(t, loc) for t in terms for loc in locations]
+    # Broadest phrase in every city first, then the narrower phrases. Cutting the tail of
+    # a term-major list would drop one phrase's cities entirely.
+    pairs.sort(key=lambda p: (terms.index(p[0]) + locations.index(p[1]), terms.index(p[0])))
+    return pairs[:MAX_QUERIES], max(0, len(pairs) - MAX_QUERIES)
+
+
+def _fetch_jobspy(
+    criteria: dict[str, Any], titles: list[str] | None = None
+) -> tuple[list[RawJob], int]:
+    jobspy_src.reset_run()
+    hours = _fetch_hours(criteria)
+    remote = bool(criteria.get("remote"))
+    plan, skipped = _query_plan(criteria, titles)
     out: list[RawJob] = []
-    for term in _search_terms(criteria):
+    for term, location in plan:
         out.extend(
-            jobspy_src.fetch(term, location=location, is_remote=bool(criteria.get("remote")))
+            jobspy_src.fetch(
+                term,
+                location=location,
+                results_wanted=JOBSPY_RESULTS,
+                hours_old=hours,
+                is_remote=remote,
+            )
         )
-    return out
+    return out, skipped
 
 
 SOURCE_FETCHERS: dict[str, Callable[..., Any]] = {}
@@ -208,16 +313,23 @@ def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -
     if toggles.get("jobspy"):
         r = start_run("jobspy")
         try:
-            got = _fetch_jobspy(criteria)
+            got, skipped = _fetch_jobspy(criteria, _own_titles(db, user_id))
             collected.extend(got)
             r.fetched = len(got)
             r.status = "ok" if got else "empty"
-            silent = jobspy_src.SILENT_SITES
+            notes = []
+            silent = jobspy_src.silent_sites()
             if silent:
                 # Partly working is not working. Naming the boards that refused is the
                 # difference between a source panel and decoration.
                 r.status = "partial" if got else "failed"
-                r.error = f"no answer from {', '.join(silent)}"
+                notes.append(f"no answer from {', '.join(silent)}")
+            if skipped:
+                # A capped search is not a finished search, and it must not read like one.
+                r.status = "partial" if r.status == "ok" else r.status
+                notes.append(f"{skipped} more search{'es' if skipped > 1 else ''} not run, the cap is {MAX_QUERIES}")
+            if notes:
+                r.error = ". ".join(notes)
         except SourceUnavailable as exc:
             r.status = "failed"
             r.error = str(exc)[:400]
@@ -341,9 +453,10 @@ def _fetch_startup_feeds(db: Session, user_id: str) -> tuple[list[RawJob], int, 
 # SmartRecruiters' list endpoint carries no job ad at all: the description arrives only
 # from a second call per posting. Without this the score's keyword factor read an empty
 # string, seniority could not be parsed, and a generated CV was written against nothing.
-DETAIL_LIMIT = 60  # ponytail: one request each, for titles that could plausibly match.
-# Ceiling: a 500-survivor hunt would stop fetching detail after 60. Upgrade path is a
-# background backfill on first open of the job kit, not a bigger number here.
+DETAIL_LIMIT = 120  # ponytail: one request each, for titles that could plausibly match.
+# Raised from 60 when the hunt widened, because a cap that bites is a cap that hides jobs.
+# Ceiling: a 500-survivor hunt still stops fetching detail, and logs how many it skipped.
+# Upgrade path is a background backfill on first open of the job kit, not a bigger number.
 
 
 def _fill_missing_descriptions(jobs: list[RawJob], criteria: dict[str, Any]) -> int:
@@ -351,23 +464,34 @@ def _fill_missing_descriptions(jobs: list[RawJob], criteria: dict[str, Any]) -> 
 
     wanted = criteria.get("families") or []
     fetched = 0
+    skipped = 0
     for job in jobs:
-        if fetched >= DETAIL_LIMIT:
-            break
         if job.source != smartrecruiters.KEY or job.description.strip():
             continue
         # Only for titles that could survive the door. Fetching an ad we are about to
         # reject on its title is a request spent on nothing.
-        if wanted and role_family.classify(job.title) not in wanted:
+        #
+        # A title that classifies to None is NOT skipped. That is precisely the job whose
+        # description decides whether it lives, and skipping it here would make the ad
+        # fallback in role_family unreachable for the source that needs it most.
+        fam = role_family.classify(job.title)
+        if wanted and fam is not None and fam not in wanted:
             continue
         token = (job.raw or {}).get("ats_token")
         if not token:
+            continue
+        if fetched >= DETAIL_LIMIT:
+            skipped += 1
             continue
         try:
             job.description = smartrecruiters.fetch_detail(str(token), job.external_id)
         except Exception:
             continue
         fetched += 1
+    if skipped:
+        # No silent caps. A posting with no ad cannot be scored on its skills, and the run
+        # has to say so rather than let the gap read as a thin job market.
+        log.info("description backfill capped: %s postings left without an ad", skipped)
     return fetched
 
 

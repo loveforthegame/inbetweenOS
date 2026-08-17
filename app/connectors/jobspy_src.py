@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 
 from app.connectors.base import RawJob, SourceUnavailable
+from app.ingestion import cities
 
 READ_ONLY = True
 AUTHENTICATED = False
@@ -25,13 +26,33 @@ SITE_LOGOS = {
     "zip_recruiter": "indeed",
     "google": "indeed",
 }
-DEFAULT_SITES = ["naukri", "indeed", "glassdoor"]
+# LinkedIn was in SITES and missing from here, and no caller ever passed `sites`, so it
+# was never once searched. It carried the jobs the user could see with their own eyes and
+# the app could not. It rate limits hard and often answers with nothing, which is what
+# SILENT_SITES is for: a refusal is reported as a refusal, never as an empty market.
+DEFAULT_SITES = ["naukri", "indeed", "glassdoor", "linkedin"]
 
 _scrape = None
 
-# Boards that were asked and returned nothing on the most recent fetch. The hunt reads
-# this to name them, so "2 kept" can never stand in for "one of these three refused".
-SILENT_SITES: list[str] = []
+# Which boards were asked, and which ever came back with a row. The hunt names the
+# difference, so "2 kept" can never stand in for "one of these four refused".
+#
+# These accumulate across a whole hunt. A hunt calls fetch() once per search term per
+# city, and the old single list was overwritten on every call, so only the last query's
+# result was ever recorded. A board is only called silent if it answered NOTHING all run,
+# because going quiet on one narrow query is not a refusal.
+ASKED_SITES: set[str] = set()
+ANSWERED_SITES: set[str] = set()
+
+
+def reset_run() -> None:
+    """Called once at the start of a hunt."""
+    ASKED_SITES.clear()
+    ANSWERED_SITES.clear()
+
+
+def silent_sites() -> list[str]:
+    return sorted(ASKED_SITES - ANSWERED_SITES)
 
 
 def _scraper():
@@ -100,6 +121,7 @@ def fetch(
     scrape_jobs = _scraper()
 
     use = [s for s in (sites or DEFAULT_SITES) if s in SITES] or DEFAULT_SITES
+    ASKED_SITES.update(use)
     try:
         df = scrape_jobs(
             site_name=use,
@@ -115,14 +137,12 @@ def fetch(
         raise SourceUnavailable(f"The aggregators did not answer ({exc.__class__.__name__}: {exc})")
 
     if df is None or len(df) == 0:
-        SILENT_SITES[:] = list(use)
         return []
 
     # Which of the boards we asked actually came back with rows. The scraper logs a
     # board's 403 or captcha demand and returns the rest, so without this the app
     # reported "ok" and a green dot for Naukri on a run where Naukri refused outright.
-    answered = {str(s).lower() for s in df.get("site", [])}
-    SILENT_SITES[:] = [s for s in use if s not in answered]
+    ANSWERED_SITES.update(str(s).lower() for s in df.get("site", []))
 
     out: list[RawJob] = []
     for _, row in df.iterrows():
@@ -131,8 +151,17 @@ def fetch(
             # Hard rule 6. A scraped row with no link is not a job we can show.
             continue
         site = str(_val(row, "site") or "jobspy").lower()
-        pay_min = _val(row, "min_amount", None)
-        pay_max = _val(row, "max_amount", None)
+        # Pay is stored in rupees per year, so a figure in another currency may not go in
+        # those columns. A USD remote role's 120000 sailed past a 25 lakh floor as though
+        # it were rupees. Unknown currency is unknown, not zero and not a pass: the text
+        # is still shown, the number is simply not claimed.
+        where = str(_val(row, "location")).strip()
+        currency = str(_val(row, "currency") or "").strip().upper()
+        # Blank currency on an Indian posting is rupees. Blank on a job in San Francisco
+        # is not, so it stays unknown rather than being read as a very small salary.
+        in_rupees = currency in ("INR", "RS") or (not currency and cities.in_india(where))
+        pay_min = _val(row, "min_amount", None) if in_rupees else None
+        pay_max = _val(row, "max_amount", None) if in_rupees else None
         posted = _val(row, "date_posted", None)
         if isinstance(posted, dt.date) and not isinstance(posted, dt.datetime):
             posted = dt.datetime.combine(posted, dt.time(), dt.timezone.utc)
@@ -143,7 +172,7 @@ def fetch(
                 external_id=str(_val(row, "id") or url),
                 title=str(_val(row, "title")).strip(),
                 company_name=str(_val(row, "company") or "unknown").strip(),
-                location=str(_val(row, "location")).strip(),
+                location=where,
                 remote=bool(_val(row, "is_remote", False)),
                 pay_min=int(pay_min) if pay_min else None,
                 pay_max=int(pay_max) if pay_max else None,
