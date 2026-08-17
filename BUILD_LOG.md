@@ -22,8 +22,8 @@ first run that returned zero results, and gave a fresh clone sources that need n
 | | |
 |---|---|
 | Repo | `github.com/loveforthegame/inbetweenOS`, branch `main`, public |
-| Latest tag | `v1.3.0`, with v1.4.0 ready to tag |
-| Tests | 492 pass, 1 skipped, about 65 seconds |
+| Latest tag | `v1.4.0`, with v1.5.0 ready to tag |
+| Tests | 538 pass, 1 skipped, about 60 seconds |
 | Checks | `build_guards`, `js_modules`, `logo_integrity` all pass, every guard proven by breaking it |
 | Runs at | `http://127.0.0.1:8765` |
 | Data lives in | `~/.inbetween` (delete the folder for a true first run) |
@@ -44,7 +44,8 @@ Every release is tagged on `main`. `git tag -n9` reads the whole story, and
 | `v1.1.0` | `95832de` | Every round 1 defect fixed. Two blockers (CV parse returned nothing, the hunt killed the server), the scoring inversion that ranked vague ads first, four data accuracy bugs (pay read from marketing copy, false startup badges, every PM filed as a lead, missing posted dates), a compiler that dropped four of six criteria, a verifier that rejected true facts, and a source panel that could not go amber. 281 tests. |
 | `v1.2.0` | `db5af06` | Four asks plus round 3 QA. CV uploads capped at 10 chunks. LinkedIn actually searched, every city chip queried, phrases built from the user's own titles, the fetch window matched to the freshness chip, unreadable titles read from the ad, non-rupee pay left unclaimed. The fit score rebuilt: role and level 25, skills 25 with alias and meaning matching, similarity 20 against the best three chunks, kind of company 15, preferences 15, keywords deleted, with a six case calibration fixture asserting good at 70+ and a 25 point gap. A first run is asked to connect Claude, with a real hello call, two install paths and a key it tests before keeping. 343 tests. |
 | `v1.3.0` | `4c5a1eb` | Gmail connectable from the screen: address and app password in Settings and first run, signed in for real before saving, rolled back if refused, spaces stripped, and a count of readable alerts instead of a green light. Its parser fixed in the same pass: `href` attributes read so HTML only alerts keep their links, Indeed's `/rc/clk` and `/pagead/clk` and Glassdoor's `jobListing.htm` accepted, listing pages rejected. The YC toggle became a real feed: YC's public hiring list, cached a day, then board discovery per company, 1674 real jobs measured and zero overlap with `ats`, on a new `Company.via` boundary. Open sourced properly: LICENSE, NOTICE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, issue and PR templates, and CI on two platforms and two Pythons. README says India only, above the fold. 410 tests. |
-| `v1.4.0` | `HEAD` | The fix for a real first run that returned zero. It found 184 product jobs and the door dropped every one, 38 purely for being in Bengaluru while the chip said Pune. An empty queue now names the chip in the way and how many jobs it hides, measured by re-running the same door with one chip changed rather than by counting reason text, with a button that applies it and refills the queue without a second hunt. The start scripts install the aggregator extra, so a clone no longer ships with four boards dark. The YC probe batch is mixed five India and five largest, because ten Indian companies in a row have no readable board and the source found nothing until the sixth hunt. Three keyless boards added, RemoteOK, Himalayas and WeWorkRemotely, on by default: 220 real jobs on a fresh clone with nothing installed. Hacker News "Who is hiring" added to the startup source, 200 more, and it needs no board discovered so that toggle now works on hunt one. 492 tests. |
+| `v1.4.0` | `0c58f0c` | The fix for a real first run that returned zero. It found 184 product jobs and the door dropped every one, 38 purely for being in Bengaluru while the chip said Pune. An empty queue now names the chip in the way and how many jobs it hides, measured by re-running the same door with one chip changed rather than by counting reason text, with a button that applies it and refills the queue without a second hunt. The start scripts install the aggregator extra, so a clone no longer ships with four boards dark. The YC probe batch is mixed five India and five largest, because ten Indian companies in a row have no readable board and the source found nothing until the sixth hunt. Three keyless boards added, RemoteOK, Himalayas and WeWorkRemotely, on by default: 220 real jobs on a fresh clone with nothing installed. Hacker News "Who is hiring" added to the startup source, 200 more, and it needs no board discovered so that toggle now works on hunt one. 492 tests. |
+| `v1.5.0` | `HEAD` | Content and brand work became a family somebody can hunt for. The app already classified fourteen professions and let you ask for six, so a content strategist typing "content strategist roles in Bengaluru" got no role chip, and a missing role chip switches the role filter off completely: they saw every job from every board rather than none. `content` covers content and brand strategist, content and brand manager, social media manager, copywriter, editor and their siblings, ordered before marketing and design, with the patterns moved out of marketing rather than copied so the description path cannot see two families and answer "could not tell". Content marketing manager stays marketing. Measured end to end as a content strategist: 4473 seen, 225 content roles found, 65 in the queue. The profile picker's hardcoded list is now asserted equal to `TARGET_FAMILIES`. 538 tests. |
 
 Versioning: the third number is docs and cosmetics, the second is behaviour a user would
 notice, the first is reserved for Alfred and anything that changes the data contract.
@@ -187,6 +188,20 @@ A fresh session should not have to rediscover these. Every one cost real time.
 - **A test you have never seen fail is a guess.** Breaking the Hacker News header split left
   its test passing, because the role happened to sit in a field the fallback still found.
   Break the guard before trusting it, and if it survives, the test is watching the wrong thing.
+- **A family you cannot ask for is a profession the app cannot serve.** Fourteen families
+  were classified and six were askable. The missing role chip did not filter harder, it
+  switched the role filter off, so a content strategist got every job on every board. Sales,
+  finance, people, legal, support, operations and program still have this today.
+- **Two lists of the same thing will drift.** The askable families lived in
+  `role_family.TARGET_FAMILIES` and again hardcoded in `onboarding.js`. Adding one to Python
+  alone leaves it invisible on screen with nothing failing. `tests/test_role_family.py`
+  asserts they match.
+- **Move a pattern, do not copy it.** `classify` answers None when two families match the
+  description window, so leaving `content strateg` in marketing while adding it to content
+  would have made Content Strategist unreadable rather than content.
+- **What a tool can classify is not what it can find.** The first content hunt with the
+  keyless boards alone found 575 jobs and zero content roles, because those boards are
+  engineering. With the aggregators on: 225 content roles and 65 in the queue.
 - **Saving a field is not the same as applying it.** Typing "fintech" into Rather not
   stored the answer and left every score untouched, because only the chips called
   `rescore_needed`. Anything that feeds a stored decision has to trigger the recompute.

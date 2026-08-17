@@ -382,7 +382,9 @@ class TestRoleFamilyTrustsTheTitleFirst:
     )
 
     @pytest.mark.parametrize("title,expected", [
-        ("copywriter - kuvera", "marketing"),
+        # Was "marketing" until content became a family of its own. The point of this test is
+        # that a non-technical title never reads as software, and content is still not software.
+        ("copywriter - kuvera", "content"),
         ("Business Development Representative", "sales"),
         ("Deal Desk Analyst", "sales"),
         ("Talent Researcher (Tech)", "people"),

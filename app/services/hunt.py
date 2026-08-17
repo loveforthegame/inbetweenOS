@@ -159,6 +159,7 @@ FAMILY_WORDS = {
     "data": "data engineer",
     "devops": "devops engineer",
     "design": "product designer",
+    "content": "content strategist",
 }
 
 # The rank words a person actually types into a job site, on top of the plain family
@@ -170,6 +171,7 @@ FAMILY_VARIANTS = {
     "data": ["analytics engineer", "data scientist"],
     "devops": ["site reliability engineer", "platform engineer"],
     "design": ["ux designer", "senior product designer"],
+    "content": ["content manager", "brand manager", "social media manager"],
 }
 
 

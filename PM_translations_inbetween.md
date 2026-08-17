@@ -150,3 +150,6 @@
 - **Keyless boards** , RemoteOK, Himalayas and WeWorkRemotely. No account, no key, nothing to install, so they work in a fresh copy on the first hunt. On by default for that reason.
 - **A salary of zero** , some boards write "no salary given" as the number zero. The app treats it as unknown, because believing it would hide the job for paying too little.
 - **Who is hiring** , a thread on Hacker News each month where startups post their own openings. 200 real jobs, no company board to hunt for, which is why it works on the first try where the Y Combinator half needs a few goes.
+- **Role family** , the profession a job belongs to. The app reads fourteen of them and, until now, only let you search for six. The other eight existed so it could tell you why a job was rejected.
+- **Content family** , content and brand work as its own profession: content strategist, content manager, brand strategist, brand manager, social media manager, copywriter, editor. Separate from marketing on purpose, because the two hunt for different jobs.
+- **Why no role chip is worse than a wrong one** , the filter treats a missing role as "anything goes". So a profession the app could not name did not get zero jobs, it got all of them.

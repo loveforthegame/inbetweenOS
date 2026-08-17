@@ -135,7 +135,10 @@ export function obWelcome() {
 // The band drives the seniority filter, so it is chosen, not typed. A typed "3 years"
 // parsed as nothing and switched that filter off without saying so.
 const BANDS = ['0-2 years · junior', '2-5 years · mid', '5-9 years · senior', '8-14 years · staff', '10+ years · director'];
-const FAMILIES = ['product', 'software', 'ai-ml', 'data', 'devops', 'design'];
+// Must stay in step with TARGET_FAMILIES in app/ingestion/role_family.py. A family you
+// can classify but cannot pick is a family nobody can hunt for, and a test asserts these
+// two lists agree.
+const FAMILIES = ['product', 'software', 'ai-ml', 'data', 'devops', 'design', 'content'];
 
 // --------------------------------------------------------------------------- 1 profile
 

@@ -17,6 +17,12 @@ drafts the words, and tracks the whole pipeline.
 > India. The filters, the cities, and the pay reading are all built around that: a job in
 > Berlin is rejected at the door with the reason "not remote from India".
 >
+> **Which professions it serves.** Seven: product, software, ai-ml, data, devops, design and
+> content, where content covers content and brand strategist, content and brand manager,
+> social media manager, copywriter and editor. Sales, finance, HR, legal, support and
+> operations roles are recognised well enough to be filtered out, but you cannot hunt for
+> them yet.
+>
 > That is the product today, not a bug. **Other regions are coming.** The plan is a region
 > pack holding the cities, the currency and the boards, with India as one of several. Until
 > that lands, installing this outside India gives you an empty queue.

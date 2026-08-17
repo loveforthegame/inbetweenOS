@@ -15,6 +15,13 @@ for as product plus software. A role is what it is called.
 and operations are classified rather than left unknown, so the filtered drawer can say
 "sales role, and your chip asks for product + software" instead of the far less useful
 "could not tell what kind of role this is".
+
+**A family you cannot ask for is a profession the app cannot serve.** Fourteen families are
+classified here and `TARGET_FAMILIES` lists the ones somebody can hunt for. Content was in
+the first group and not the second: a content strategist typing "content strategist roles in
+Bengaluru" got no role chip at all, and a missing role chip switches the role filter off
+completely, so they saw every job from every board rather than none. Anything still outside
+`TARGET_FAMILIES`, sales and finance and people and the rest, has that same problem today.
 """
 from __future__ import annotations
 
@@ -63,10 +70,33 @@ FAMILIES: dict[str, list[str]] = {
         r"test engineer", r"automation engineer", r"growth engineer", r"forward deployed engineer",
         r"developer relations", r"developer advocate", r"programmer",
     ],
+    # Content and brand work. A family of its own rather than a corner of marketing, because
+    # a content strategist is not looking for demand generation roles and the other way round.
+    #
+    # Every pattern here is deliberately specific enough that it cannot also match
+    # "marketing" below. `classify` returns nothing when two families match the description
+    # window, so an overlap would turn "Content Strategist" into an unreadable role rather
+    # than a content one. That is why "Content Marketing Manager" stays marketing: the noun
+    # that pays is marketing, and matching both would be worse than picking one.
+    "content": [
+        r"content strateg", r"content manager", r"content lead", r"head of content",
+        r"content design", r"content writer", r"content producer", r"copywriter", r"copy writer",
+        r"content specialist", r"content associate", r"content executive", r"content editor",
+        # `content developer` collides with software's `developer` in the DESCRIPTION path,
+        # where two matching families mean "the ad did not say". That is the honest answer for
+        # an ad that says both, and the title path still reads it as content because content
+        # comes first in ORDER. Real listings use it, so it stays.
+        r"content developer",
+        r"brand strateg", r"brand manager", r"brand lead", r"head of brand", r"brand executive",
+        r"social media manager", r"social media lead", r"social media specialist",
+        r"social media executive", r"editorial", r"\beditor\b",
+    ],
     # --- families this product does not hunt for, named so the rejection is useful
     "marketing": [
-        r"marketing", r"\bpmm\b", r"product marketing", r"brand ", r"content writer", r"copywriter",
-        r"content strateg", r"seo\b", r"social media", r"communications", r"demand generation",
+        # `brand ` used to live here and now belongs to content. Left as `brand marketing` so
+        # "Brand Marketing Manager" is still marketing without also matching content.
+        r"marketing", r"\bpmm\b", r"product marketing", r"brand marketing",
+        r"seo\b", r"communications", r"demand generation",
         r"growth marketing", r"performance marketing", r"\bgtm\b", r"go.to.market",
     ],
     "sales": [
@@ -99,6 +129,9 @@ FAMILIES: dict[str, list[str]] = {
 # BEFORE product and software, so "Product Marketing Manager" is marketing rather than
 # product, and "Sales Engineer" is sales rather than software.
 ORDER = [
+    # "content" sits before "marketing" so "Content Strategist" and "Brand Manager" are
+    # content roles, and before "design" so "Content Designer" is one too.
+    "content",
     "marketing", "sales", "people", "finance", "legal", "support", "operations",
     # "program" sits before "product" so "Technical Program Manager" is program work,
     # not a product role.
@@ -106,7 +139,13 @@ ORDER = [
     "product", "ai-ml", "data", "devops", "design", "software",
 ]
 
-TARGET_FAMILIES = frozenset({"product", "ai-ml", "data", "devops", "design", "software"})
+# The families somebody can ask for. Everything else in FAMILIES exists so a rejection can
+# name what the role actually was.
+#
+# `web/js/screens/onboarding.js` shows this same list as buttons on the profile step.
+# `tests/test_role_family.py` asserts the two agree, because a family you can classify but
+# cannot pick is a family nobody can hunt for.
+TARGET_FAMILIES = frozenset({"product", "ai-ml", "data", "devops", "design", "software", "content"})
 
 _COMPILED = {fam: [re.compile(p, re.I) for p in pats] for fam, pats in FAMILIES.items()}
 
@@ -160,6 +199,11 @@ def families_in_sentence(text: str) -> list[str]:
         "data": [r"data engineer", r"analytics", r"data analyst"],
         "devops": [r"devops", r"\bsre\b", r"\binfra\b", r"infrastructure", r"platform"],
         "design": [r"\bdesign\b", r"designer", r"\bux\b"],
+        # Without these, "content strategist roles in Bengaluru" produced no role chip at
+        # all, and a missing role chip switches the role filter off completely: the person
+        # got every job from every board instead of no jobs.
+        "content": [r"\bcontent\b", r"\bbrand\b", r"copywrit", r"social media", r"editorial",
+                    r"\beditor\b"],
     }
     for fam, pats in aliases.items():
         if any(re.search(p, t) for p in pats):
