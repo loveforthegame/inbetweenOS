@@ -233,6 +233,22 @@ def best_trace(bullet: str, chunks: list[dict]) -> str | None:
     return f"KB #{best.get('id')} \"{best.get('title')}\""
 
 
+def overlaps(text: str, sources: list[str], minimum: int = TRACE_MIN_OVERLAP) -> bool:
+    """Does this line share real words with the text it claims to come from?
+
+    Used to keep a bullet written for one employer from carrying another employer's
+    work. The model is told which job it is writing about, and this is the code that
+    checks it stayed there.
+    """
+    bw = _words(text)
+    if not bw:
+        return False
+    sw: set[str] = set()
+    for s in sources:
+        sw |= _words(s)
+    return len(bw & sw) >= minimum
+
+
 def verify_all(bullets: list[str], chunks: list[dict]) -> tuple[list[dict], list[dict]]:
     """Returns (accepted, rejected). Every rejected item carries its own reason."""
     accepted, rejected = [], []

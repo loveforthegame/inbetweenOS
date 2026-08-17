@@ -20,7 +20,7 @@ Rules you may not break:
 - Never introduce a number, a percentage, a company, a date, or a technology that is
   not in the chunks. If a chunk says 4, the bullet says 4.
 - If the role wants something they do not have, leave it out. Do not imply it.
-- One line each, under 200 characters, starting with a verb.
+- One sentence each, under 180 characters, starting with a verb in the past tense.
 - No adjectives doing the work of evidence. "Shipped X used by Y" beats "spearheaded".
 - The METHOD is a fact too. If the chunk does not say how they did it, do not say how.
   A chunk reading "by pre-generating posts at signup" may not become "using customer
@@ -30,6 +30,62 @@ Rules you may not break:
 
 Return JSON: {"bullets": ["...", "..."], "left_out": ["what the role wants that their
 chunks do not cover"]}"""
+
+
+# One employer at a time. A single call for a whole CV had no idea which company each
+# fact belonged to, so it wrote one flat pile of bullets and the page lost the person's
+# jobs, dates and education. Each call here is a fresh, small brief about one job.
+#
+# The length limits are repeated in code. A prompt asking for 200 characters came back
+# with 893 once already, which is why `client.shorten` runs over every line.
+ENTRY_SYSTEM = """You rewrite the bullet points under ONE job on a CV, for one specific
+role the person is applying to.
+
+You are given: the job they are applying to, that job's ad, the entry from their own CV
+(company, title, dates, and the lines they already wrote about it), and their verified
+facts.
+
+Rules you may not break:
+- Only write about work done at THIS company, in THIS job. If a fact belongs to another
+  employer, leave it out. Putting it here would be a lie on their CV.
+- Every line must be supported by their own lines for this job or by a verified fact.
+  Never invent a number, a percentage, a client, a date, or a tool.
+- Keep their facts and change the emphasis. Lead with the part this role cares about.
+- Start with a verb in the past tense. "Built", "Ran", "Cut".
+- One sentence per line. Under 180 characters, which is about 25 words.
+- No adjectives doing the work of evidence. "Shipped X used by Y" beats "spearheaded".
+- The method is a fact too. If their line does not say how, do not say how.
+- If this job has nothing to offer this role, return an empty list. A short honest CV
+  beats a padded one.
+
+Return JSON: {"bullets": ["...", "..."]}"""
+
+
+def write_entry_bullets(
+    *,
+    job_title: str,
+    company: str,
+    description: str,
+    entry: dict[str, Any],
+    chunks: list[dict[str, Any]],
+    count: int = 3,
+) -> dict[str, Any]:
+    """Bullets for one job on their CV. Returns {"bullets": [...], "model": str}."""
+    theirs = "\n".join(f"- {l}" for l in (entry.get("lines") or [])) or "(no lines in their file)"
+    prompt = (
+        f"THEY ARE APPLYING TO: {job_title} at {company}\n\n"
+        f"THAT JOB'S AD:\n{(description or '')[:6000]}\n\n"
+        f"THE ENTRY ON THEIR CV:\n"
+        f"Company: {entry.get('org') or 'not stated'}\n"
+        f"Title: {entry.get('role') or 'not stated'}\n"
+        f"Dates: {entry.get('dates') or 'not stated'}\n"
+        f"What they wrote about it:\n{theirs}\n\n"
+        f"THEIR VERIFIED FACTS:\n{_chunk_block(chunks)}\n\n"
+        f"Write up to {count} lines for this job, strongest first."
+    )
+    payload, model = client.complete_json("cv_entry", prompt, system=ENTRY_SYSTEM, max_tokens=1200)
+    bullets = payload.get("bullets", []) if isinstance(payload, dict) else (payload or [])
+    return {"bullets": _texts(bullets)[:count], "model": model}
 
 
 def _chunk_block(chunks: list[dict[str, Any]]) -> str:

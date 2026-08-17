@@ -156,3 +156,14 @@
 - **Timeout** , how long we wait before giving up on a board. Ours is twenty seconds. The aggregator library has none set by us, which is why a slow board can hold the whole hunt.
 - **Sequential vs parallel** , ten questions asked one after another take ten times as long as ten asked at once. The aggregator questions are the only ones still asked one at a time.
 - **Why the same error repeats** , each question is asked fresh, so a board that refused the first question refuses all ten and prints ten times.
+- **The hunt clock** , every hunt now carries a four minute limit and a stop button. When either fires it keeps everything already found and the row says it stopped early, with which of the two happened.
+- **Three at a time** , the ten aggregator questions now go out three at a time instead of one after another. Three, not ten, because the boards themselves start refusing if you ask too fast.
+- **Two strikes** , a board that refuses twice in one hunt is left alone until the next one. It is still named on screen as asked and refused, so a quiet board never reads as an empty market.
+- **Catching the log** , the scraper's own red error lines are captured instead of printed, and turned into plain words on screen: "it asked for a captcha", "it refused this machine".
+- **Progress endpoint** , a small address the screen asks once a second for what the hunt is doing. The hunt writes it as each piece of work finishes, so nothing on that screen is a guess.
+- **The loader** , the box that says something is working. Now big enough to see, with the work named and a line saying what happens while you wait.
+- **CV structure** , your uploaded CV read into its parts: the sections you have, in your order, and inside experience each company, job title and dates. Read once when you upload, kept, and used for every CV after that.
+- **Copied, not written** , every piece of that structure has to appear in your own file or it is dropped. The model is doing a copying job, and the code checks it copied.
+- **One call per job** , the bullets under each employer are written in their own separate request, with only that job's own lines and your verified facts. That is what stops one employer's work appearing under another.
+- **Your own words** , where nothing new could be written for a job, your original lines from the file stay, marked as yours rather than as ours.
+- **ATS rules** , the things that keep a CV readable by the software that reads CVs: one column, real text, no images, contact details in the body, dates on each job, plain bullets. All applied in code, and listed on the screen so you can check.

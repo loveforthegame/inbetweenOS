@@ -270,6 +270,10 @@ class ResumeTemplate(Base, Owned):
     bullet_style: Mapped[str] = mapped_column(String(16), default="dot")
     ats_problem: Mapped[str | None] = mapped_column(Text)
     raw_text: Mapped[str] = mapped_column(Text, default="")
+    # The document itself: their sections in their order, and inside experience each
+    # company, job title and date range. Read once, checked line by line against
+    # raw_text, and kept here so a CV is read once per upload and not once per job.
+    structure: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

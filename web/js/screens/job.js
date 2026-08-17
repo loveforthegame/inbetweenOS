@@ -58,7 +58,16 @@ function factorsHTML(factors) {
   return `<table class="ftb" id="why-table" hidden>${rows}</table>${note}`;
 }
 
-function bulletHTML(b, i) {
+function bulletHTML(b, fallbackIndex) {
+  const i = typeof b.i === 'number' ? b.i : fallbackIndex;
+  // A line kept from their own file is not a line we wrote, and it must not wear the
+  // verified tick. It says where it came from instead.
+  if (b.kind === 'yours') {
+    return `<div class="bullet ok">${CHECK}
+      <div>${esc(b.text)}
+        <div class="src"><span class="dc confirmed">your own words, unchanged</span> · copied from your CV</div>
+      </div></div>`;
+  }
   return `<div class="bullet ok">${CHECK}
     <div>${esc(b.text)}
       <div class="src"><span class="dc confirmed">✓ verified</span> · traces to ${esc(b.traces_to || 'your knowledge base')}</div>
@@ -69,6 +78,28 @@ function bulletHTML(b, i) {
         </div>
       </div>
     </div></div>`;
+}
+
+// The page as it will print: their sections in their order, their jobs with their dates,
+// and the rewritten lines under the job they belong to.
+function entryHTML(e) {
+  const head = [e.role, e.org].filter(Boolean).join(', ');
+  const when = [e.dates, e.location].filter(Boolean).join(' · ');
+  return `<div class="cventry">
+    ${head ? `<div class="cvhead"><b>${esc(head)}</b>${when ? `<small>${esc(when)}</small>` : ''}</div>` : ''}
+    ${(e.bullets || []).map((b, i) => bulletHTML(b, i)).join('')
+      || '<p class="why">Nothing in your knowledge base backs this job yet. Add a chunk for it and build again.</p>'}
+  </div>`;
+}
+
+function docHTML(doc) {
+  return (doc || []).map((s) => {
+    const body = s.kind === 'experience'
+      ? (s.entries || []).map(entryHTML).join('')
+      : (s.lines || []).map((l) => `<div class="cvline">${esc(l)}</div>`).join('');
+    if (!body) return '';
+    return `<div class="cvsec"><span class="cvsec-h">${esc(s.name)}</span>${body}</div>`;
+  }).join('');
 }
 
 function rejectHTML(r) {
@@ -101,7 +132,7 @@ function cvPanel(k) {
           : 'Your knowledge base is empty, so there is nothing a CV may claim. Add a chunk first.',
         k.chunk_count ? 'Build my CV for this role' : 'Add a chunk', 'build-cv')
     : `<div id="ats-box"></div>
-       ${r.bullets.map(bulletHTML).join('')}
+       ${docHTML(r.document)}
        ${r.rejected.map(rejectHTML).join('')}
        ${r.bullets.length === 0 ? `<p class="why">Nothing the model wrote traced back to a fact you verified, so nothing was kept. Add proof in your chunks and build it again.</p>` : ''}
        <div style="display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap">
@@ -116,8 +147,10 @@ function cvPanel(k) {
 
   return `<div class="panel card">
     <span class="sec-h">Your CV for this role</span>
-    <p class="cv-rule">Every bullet is built from something already in your knowledge base and traced back to it. Anything the model cannot trace, and any number it invents, is thrown away before the page is made.</p>
+    <p class="cv-rule">Your own CV, with the lines under each job rewritten for this role. Your education, skills and dates come through from your file, unchanged. Any line that cannot be traced to your knowledge base, and any number the model invents, is thrown away before the page is made.</p>
     ${tmplLine}
+    ${r && r.ats_rules ? `<details class="cv-ats"><summary>What it does to keep the file readable by a parser</summary>
+      <ul>${r.ats_rules.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
     ${body}
   </div>`;
 }

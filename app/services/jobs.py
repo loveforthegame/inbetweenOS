@@ -194,7 +194,7 @@ def kit(db: Session, user_id: str, job_id: int) -> dict[str, Any] | None:
         "ways_in": rungs,
         # Coaching is gated to startup roles. The gate lives here, not in the prompt.
         "coaching_available": bool(job.is_startup),
-        "resume": _resume_dict(resume),
+        "resume": _resume_dict(resume, template),
         "template": profile_svc.template_dict(db, user_id, template),
         "chunk_count": profile_svc.count_chunks(db, user_id),
         "application": {"id": applied.id, "status": applied.status} if applied else None,
@@ -217,14 +217,22 @@ def _tags(job: Job) -> list[dict[str, str]]:
     return tags
 
 
-def _resume_dict(r: Resume | None) -> dict[str, Any] | None:
+def _resume_dict(r: Resume | None, template: Any = None) -> dict[str, Any] | None:
     if r is None:
         return None
+    from app.services import cv_doc, pdf as pdf_svc
+
+    # The page as it will be printed: their sections, their jobs, the new lines under the
+    # job they belong to. Composed from what is already stored, so opening the kit never
+    # calls the model.
+    structure = (template.structure if template is not None else None) or {"sections": []}
     return {
         "id": r.id,
         "layout": r.layout,
         "bullets": list(r.bullets or []),
         "rejected": list(r.rejected or []),
+        "document": cv_doc.compose(structure, list(r.bullets or []), layout=r.layout),
+        "ats_rules": pdf_svc.ATS_RULES,
         "pdf_ready": bool(r.pdf_path),
         "readback_ok": r.readback_ok,
         "readback_note": r.readback_note,

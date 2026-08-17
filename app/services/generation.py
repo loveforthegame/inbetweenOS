@@ -6,6 +6,7 @@ bullet keeps its reason so the page can show it.
 """
 from __future__ import annotations
 
+import concurrent.futures as cf
 import re
 from pathlib import Path
 from typing import Any
@@ -19,9 +20,20 @@ from app.ai import generate_cv as ai_cv
 from app.ai import opener as ai_opener
 from app.config import get_settings
 from app.db.models import Job, Resume, utcnow
-from app.services import audit, pdf as pdf_svc, profile as profile_svc, verify, ways_in
+from app.services import audit, cv_doc, pdf as pdf_svc, profile as profile_svc, verify, ways_in
 
 LAYOUTS = ("mirror", "safe")
+
+# How much of their CV gets rewritten for this role. The recent jobs are the ones a
+# reader spends time on, and every entry is one call.
+# ponytail: four entries, three lines each. Ceiling: a ten job CV keeps its older jobs
+# in the person's own words, which is what a human writing this CV would do anyway.
+MAX_TAILORED_ENTRIES = 4
+BULLETS_PER_ENTRY = 3
+# Enforced here, not asked for in the prompt. About 25 words, which is two printed lines
+# on A4 at ten point. The bullets that started this were three and four lines long.
+MAX_BULLET_CHARS = 180
+ENTRY_WORKERS = 3
 
 
 def _job(db: Session, user_id: str, job_id: int) -> Job:
@@ -50,6 +62,86 @@ def ats_check(db: Session, user_id: str) -> dict[str, Any]:
     return {**assessed, "has_template": True}
 
 
+def _tailor_entries(
+    job: Job, entries: list[dict[str, Any]], chunks: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str | None, list[str]]:
+    """Rewrite the bullets under each recent job, one focused call per job.
+
+    Returns (accepted, rejected, model, errors). Every accepted line carries the index of
+    the entry it belongs to, so it can never be printed under a different employer.
+    """
+    todo = list(enumerate(entries))[:MAX_TAILORED_ENTRIES]
+    results: dict[int, list[str]] = {}
+    errors: list[str] = []
+    model: str | None = None
+
+    def one(pair: tuple[int, dict[str, Any]]) -> tuple[int, dict[str, Any]]:
+        idx, entry = pair
+        return idx, ai_cv.write_entry_bullets(
+            job_title=job.title,
+            company=job.company_name,
+            description=job.description,
+            entry=entry,
+            chunks=chunks,
+            count=BULLETS_PER_ENTRY,
+        )
+
+    # ponytail: three calls in flight. Four jobs one after another is a minute of
+    # waiting. Ceiling: the API's own rate limit, which is why it is three.
+    with cf.ThreadPoolExecutor(max_workers=ENTRY_WORKERS) as ex:
+        for fut in cf.as_completed([ex.submit(one, p) for p in todo]):
+            try:
+                idx, out = fut.result()
+            except client.LLMUnavailable as exc:
+                errors.append(str(exc))
+                continue
+            except Exception as exc:  # one job must not lose the whole CV
+                errors.append(f"{exc.__class__.__name__}: {exc}")
+                continue
+            results[idx] = out["bullets"]
+            model = out["model"] or model
+
+    accepted: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+    for idx, entry in todo:
+        own = list(entry.get("lines") or [])
+        for text in results.get(idx, []):
+            # The limit is code. The prompt asks for 180 characters and a prompt is a
+            # request, so the line is cut to the last sentence that fits.
+            line = client.shorten(text, MAX_BULLET_CHARS)
+            if own and not verify.overlaps(line, own):
+                # Written under the wrong employer. The model was told which job this
+                # is, and this is the check that it stayed there.
+                rejected.append({
+                    "text": line, "entry": idx, "verified": False,
+                    "reason": f"this line is not about your work at {cv_doc.label(entry)}",
+                })
+                continue
+            check = verify.verify_bullet(line, chunks)
+            if check.ok:
+                accepted.append({
+                    "text": line, "entry": idx, "verified": True,
+                    "traces_to": check.traced_to, "kind": "tailored",
+                })
+            else:
+                rejected.append({"text": line, "entry": idx, "verified": False, "reason": check.reason})
+
+    # Their own words fill every job the rewrite did not cover. Their file already says
+    # this, so keeping it is not a claim we invented, and a CV that comes back shorter
+    # than the one they uploaded would be worse than useless.
+    covered = {b["entry"] for b in accepted}
+    for idx, entry in enumerate(entries):
+        if idx in covered:
+            continue
+        for line in (entry.get("lines") or [])[:BULLETS_PER_ENTRY + 1]:
+            accepted.append({
+                "text": line, "entry": idx, "verified": None, "kind": "yours",
+                "traces_to": "your own CV, unchanged",
+            })
+    accepted.sort(key=lambda b: b["entry"])
+    return accepted, rejected, model, errors
+
+
 def generate_cv(db: Session, user_id: str, job_id: int, *, layout: str = "mirror") -> dict[str, Any]:
     if layout not in LAYOUTS:
         raise ValueError(f"Layout is one of: {', '.join(LAYOUTS)}.")
@@ -61,12 +153,33 @@ def generate_cv(db: Session, user_id: str, job_id: int, *, layout: str = "mirror
             "Add a chunk or upload your CV first."
         )
 
-    drafted = ai_cv.write_bullets(
-        job_title=job.title, company=job.company_name, description=job.description, chunks=chunks
-    )
-    accepted, rejected = verify.verify_all(drafted["bullets"], chunks)
-
     tpl = profile_svc.current_template(db, user_id)
+    structure = cv_doc.ensure(db, tpl)
+    entries = cv_doc.experience(structure)
+    left_out: list[str] = []
+    notes: list[str] = []
+
+    if entries:
+        accepted, rejected, model, errors = _tailor_entries(job, entries, chunks)
+        notes.extend(errors[:2])
+        if len(entries) > MAX_TAILORED_ENTRIES:
+            notes.append(
+                f"The {MAX_TAILORED_ENTRIES} most recent jobs were rewritten for this role. "
+                "The older ones are in your own words."
+            )
+    else:
+        # Nobody has uploaded a CV, so there is no document to follow. One section of
+        # bullets, which is what this did for every CV before.
+        drafted = ai_cv.write_bullets(
+            job_title=job.title, company=job.company_name, description=job.description, chunks=chunks
+        )
+        bullets = [client.shorten(b, MAX_BULLET_CHARS) for b in drafted["bullets"]]
+        accepted, rejected = verify.verify_all(bullets, chunks)
+        for b in accepted:
+            b["kind"] = "tailored"
+        model = drafted["model"]
+        left_out = drafted["left_out"]
+
     row = Resume(
         user_id=user_id,
         job_id=job.id,
@@ -74,15 +187,15 @@ def generate_cv(db: Session, user_id: str, job_id: int, *, layout: str = "mirror
         layout=layout,
         bullets=accepted,
         rejected=rejected,
-        model_used=drafted["model"],
+        model_used=model,
     )
     db.add(row)
     db.flush()
     audit.record(
-        db, user_id, "resume.generate", subject=f"resume:{row.id}", model=drafted["model"],
+        db, user_id, "resume.generate", subject=f"resume:{row.id}", model=model,
         detail={
             "job": job.title, "company": job.company_name, "layout": layout,
-            "accepted": len(accepted), "rejected": len(rejected),
+            "accepted": len(accepted), "rejected": len(rejected), "entries": len(entries),
         },
     )
     return {
@@ -90,14 +203,16 @@ def generate_cv(db: Session, user_id: str, job_id: int, *, layout: str = "mirror
         "layout": layout,
         "bullets": accepted,
         "rejected": rejected,
-        "left_out": drafted["left_out"],
-        "model": drafted["model"],
+        "document": cv_doc.compose(structure, accepted, layout=layout),
+        "left_out": left_out,
+        "notes": notes,
+        "model": model,
         "ats": ats_check(db, user_id),
         "template": profile_svc.template_dict(db, user_id, tpl),
         "rule": (
-            "Every bullet is built from something already in your knowledge base and traced "
-            "back to it. Anything the model cannot trace, and any number it invents, is "
-            "thrown away before the page is made."
+            "Your CV, with the bullets under each job rewritten for this role. Everything "
+            "else is your own file, unchanged. Any line the model cannot trace to your "
+            "knowledge base, and any number it invents, is thrown away before the page is made."
         ),
     }
 
@@ -150,11 +265,13 @@ def build_pdf(db: Session, user_id: str, resume_id: int) -> dict[str, Any]:
     job = db.get(Job, row.job_id) if row.job_id else None
     prof = profile_svc.get_or_create(db, user_id)
     template = None
+    structure: dict[str, Any] = {"sections": []}
     if row.template_source:
         from app.db.models import ResumeTemplate
 
         t = db.get(ResumeTemplate, row.template_source)
         template = profile_svc.template_dict(db, user_id, t)
+        structure = cv_doc.ensure(db, t)
 
     s = get_settings()
     s.ensure_dirs()
@@ -166,8 +283,10 @@ def build_pdf(db: Session, user_id: str, resume_id: int) -> dict[str, Any]:
         name=prof.name or "",
         email=prof.email or "",
         college=prof.college or "",
-        role_line=f"For {job.title} at {job.company_name}" if job else "",
-        bullets=list(row.bullets),
+        # The role they are going for, the way a CV is written. It used to print
+        # "For Product Manager at Razorpay", which is a note to yourself.
+        role_line=job.title if job else "",
+        document=cv_doc.compose(structure, list(row.bullets), layout=row.layout),
         template=template,
         layout=row.layout,
     )

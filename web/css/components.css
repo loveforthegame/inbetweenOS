@@ -33,6 +33,18 @@
 .tmpl{display:flex;align-items:center;gap:9px;font-size:11px;padding:8px 0;border-bottom:1.5px dashed var(--ink)}
 .tmpl b{font-weight:700}
 .tmpl small{opacity:.6;margin-left:auto;text-align:right}
+/* The CV as a document, not a pile of bullets: their sections in their order, and each
+   job carrying the company, the title and the dates their own file gave. */
+.cv-ats{font-size:10.5px;opacity:.75;margin:6px 0 2px}
+.cv-ats summary{cursor:pointer;text-decoration:underline;text-decoration-style:dashed}
+.cv-ats ul{margin:6px 0 0 16px;display:flex;flex-direction:column;gap:3px}
+.cvsec{margin-top:14px}
+.cvsec-h{display:block;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+  opacity:.72;border-bottom:1.5px solid var(--ink);padding-bottom:3px;margin-bottom:6px}
+.cventry+.cventry{margin-top:10px}
+.cvhead{display:flex;align-items:baseline;gap:10px;font-size:12.5px}
+.cvhead small{margin-left:auto;opacity:.65;font-size:10.5px;white-space:nowrap}
+.cvline{font-size:11.5px;padding:3px 0;opacity:.9}
 .ats{padding:9px 0 10px;border-bottom:1.5px dashed var(--ink);margin-bottom:2px}
 .ats .head{display:flex;gap:8px;align-items:flex-start;font-size:11.5px}
 .ats .head svg{color:var(--pink);margin-top:2px}

@@ -44,6 +44,10 @@ BACKEND_HELP: dict[str, str] = {
 ARTIFACT_TASKS = frozenset(
     {
         "generate_cv",
+        # Both halves of the CV carry the user's name onto a page they send out: the
+        # structure read out of their own file, and the bullets written per employer.
+        "cv_structure",
+        "cv_entry",
         "steer_bullet",
         "opener",
         "coach",
