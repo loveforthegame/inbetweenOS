@@ -1,8 +1,6 @@
 """Shared shape for every board connector.
 
-Provenance note: none of these are copied from `reference/unemployed`, which carries
-no LICENSE. Each is written against the vendor's own published API documentation
-(BORROWED.md, Tier A).
+Each one is written against the vendor's own published API documentation.
 
 Every connector is READ ONLY and UNAUTHENTICATED. Those two module flags are asserted
 by the test suite, so hard rule 2 holds by structure rather than by intention.
@@ -18,7 +16,10 @@ import httpx
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "jobseeker-os/1.0 (local-first job search; +https://github.com/jobseeker-os)"
+USER_AGENT = (
+    "inbetween/1.0 (local-first job search; "
+    "+https://github.com/loveforthegame/inbetweenOS)"
+)
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 
 

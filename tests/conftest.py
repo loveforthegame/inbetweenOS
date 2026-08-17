@@ -1,4 +1,4 @@
-"""Test fixtures. Every test gets its own JOBSEEKER_HOME, so nothing touches a real
+"""Test fixtures. Every test gets its own INBETWEEN_HOME, so nothing touches a real
 install and nothing leaks between tests."""
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 def home(tmp_path, monkeypatch):
     d = tmp_path / "home"
     d.mkdir()
-    monkeypatch.setenv("JOBSEEKER_HOME", str(d))
+    monkeypatch.setenv("INBETWEEN_HOME", str(d))
     # No backend by default: a test must never depend on a machine having a key.
-    monkeypatch.setenv("JOBSEEKER_FORCE_BACKEND", "none")
+    monkeypatch.setenv("INBETWEEN_FORCE_BACKEND", "none")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
     from app import config

@@ -64,7 +64,7 @@ def fetch(
     except Exception as exc:
         raise SourceUnavailable(
             "The aggregator scraper is not installed. Install it once with: "
-            f"pip install 'jobseeker-os[aggregators]' ({exc})"
+            f"pip install 'inbetween[aggregators]' ({exc})"
         )
 
     use = [s for s in (sites or DEFAULT_SITES) if s in SITES] or DEFAULT_SITES

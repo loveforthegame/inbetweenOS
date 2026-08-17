@@ -1,4 +1,4 @@
-# Learnings — Job Seeker OS promo video
+# Learnings — inbetween_ promo video
 
 - The product already pitched itself: the demo's onboarding "reel" had the exact 3-beat story, so the video copied the product's own words instead of inventing new ones.
 - Real screenshots beat rebuilt UI: capturing the actual chips, scan rows and job row (at 3x size) made the video look like the product, not like an ad about it.

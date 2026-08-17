@@ -1,10 +1,7 @@
-# PM Translations — Job Seeker OS
+# PM Translations — inbetween_
 
 - **HANDOFF.md** — the catch-up file. Everything decided and built so far, in one place, so a fresh session can start cold.
 - **The copying rule** — we build our own app, but where our demo already shows a feature the borrowed app solved, we may reuse its code. Anything not in our demo, we only learn from. Keeps the product ours and the scope tight.
-- **reference/unemployed** — the app we study (and selectively borrow from). A local job finder + honest resume writer: it pulls jobs from public company job boards, scores each one on 5 visible factors, and writes resumes where every claim must trace to real work you entered. Runs entirely on your laptop.
-- **reference/career-ops** — an idea library, not code we run. A popular open-source job-search toolkit; we copy its concepts (ghost-job detection, follow-up timing, reply classification) as prompts, never its sending scripts.
-- **proofwork** — Abhinav's earlier project. Its job-board scanner (covers Naukri/Indeed/Glassdoor, the Indian boards) and its coaching logic get reused; the "build an artifact per company" idea is demoted to a helper card.
 - **PLAN_v1.0.md** — the direction document. Says what we build, in what order, and the hard rules that never bend (nothing auto-sends, nothing hidden silently, every number must be real).
 - **PLAN_v1.1_edits_in_progress.md** — the running list of Abhinav's edits to the plan, folded into v1.1 when the walkthrough ends.
 - **demo_v0.html** — a clickable mock of the finished product, all in one file. Nothing in it is real (fake jobs, fake scan) — it exists so we can feel the product before building it. Open it in any browser.
@@ -45,7 +42,7 @@
 - **JobSpy** — a free open-source tool that reads Naukri, Indeed and LinkedIn. No account needed. Less reliable than the above because those sites try to block automated reading, so the app treats it as the backup and says plainly when a source failed.
 - **Residential IP advantage** — Naukri trusts requests coming from ordinary Indian home internet. Because the app runs on the user's own laptop, it looks exactly like a person browsing, which is the thing cloud services pay hundreds a month to imitate.
 - **The two brains setup** — the app can use Claude either through the Claude Code you may already have installed (free if you pay for Claude) or through an API key. It checks which one you have and uses that. Same code either way.
-- **uv** — a modern tool that installs Python and everything the app needs in one command. It is why the whole install is `uvx jobseeker-os` and not a page of setup steps.
+- **uv** — a modern tool that installs Python and everything the app needs in one command. It is why the whole install is `uvx inbetween` and not a page of setup steps.
 - **Seed list** — a starter list of companies shipped with the app so your first search finds something, plus the ability to type any company name and have the app go find their careers page.
 
 ## The built product (2026-08-17)

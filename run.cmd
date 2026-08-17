@@ -1,5 +1,5 @@
 @echo off
-REM Job Seeker OS. One command, a browser opens, everything stays on this machine.
+REM inbetween_. One command, a browser opens, everything stays on this machine.
 cd /d "%~dp0"
 
 where uv >nul 2>nul

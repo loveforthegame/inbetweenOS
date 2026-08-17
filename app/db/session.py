@@ -60,7 +60,7 @@ def get_session() -> Iterator[Session]:
 
 
 def reset_engine() -> None:
-    """Tests point JOBSEEKER_HOME somewhere else and start clean."""
+    """Tests point INBETWEEN_HOME somewhere else and start clean."""
     global _engine, _Session
     if _engine is not None:
         _engine.dispose()

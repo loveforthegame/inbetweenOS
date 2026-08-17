@@ -47,8 +47,8 @@ def check_six_colors_only() -> list[str]:
 FROZEN_DOCS = {
     "ALFRED_spec.md", "BORROWED.md", "BUILD_PLAN_v1.md", "Design_language_v2.md",
     "HANDOFF.md", "OPEN_DECISIONS.md", "PLAN_v1.0.md", "PLAN_v1.1_edits_in_progress.md",
-    "PM_translations_job_seeker_os.md", "REFERENCE_APPS.md",
-    "learning_while_building_job_seeker_os.md",
+    "PM_translations_inbetween.md", "REFERENCE_APPS.md",
+    "learning_while_building_inbetween.md",
 }
 
 

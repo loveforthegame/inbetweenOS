@@ -24,7 +24,7 @@ class TestBoots:
     def test_index_is_served(self, client):
         r = client.get("/")
         assert r.status_code == 200
-        assert "Job Seeker OS" in r.text
+        assert "inbetween_" in r.text
         assert 'id="scr-today"' in r.text
 
     def test_every_static_module_the_page_asks_for_exists(self, client):

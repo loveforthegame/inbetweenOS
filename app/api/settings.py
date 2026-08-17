@@ -77,7 +77,7 @@ def export(db: Session = Depends(db_session), user: str = Depends(current_user))
     """Everything, as JSON. It is your data and it lives on your machine."""
     return JSONResponse(
         retention.export_all(db, user),
-        headers={"Content-Disposition": 'attachment; filename="jobseeker-os-export.json"'},
+        headers={"Content-Disposition": 'attachment; filename="inbetween-export.json"'},
     )
 
 

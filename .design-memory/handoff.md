@@ -6,7 +6,6 @@
 
 1. `BUILD_PLAN_v1.md` — the full v1 product build plan: stack, architecture, data model, phases B1 to B9, and a coverage matrix mapping every demo feature to a phase
 2. `OPEN_DECISIONS.md` — what is still unanswered, including seven external dependencies that block specific phases
-3. `BORROWED.md` — what gets copied from `reference/career-ops` (MIT) and `reference/unemployed` (**no licence, do not copy verbatim**)
 4. `ALFRED_spec.md` — the v1.1 agent, built after v1 is complete
 
 `demo_scrapbook.html` is now the **visual and behavioural spec** for that build, not the deliverable. It stays frozen in the repo and is never served. Everything below this line is the record of how it got made.
@@ -17,7 +16,7 @@
 
 **Round 2 decisions closed by Abhinav:** scan rhythm is on-demand by default with an opt-in daily toggle (this closes one of PLAN v1.0 §8's three open questions); Profile auto-saves with a visible marker and no Save button; AI-content feedback controls are still not built; the ATS check demos the conflict state. Full detail at the top of plan.md.
 
-**`demo_scrapbook.html` IS THE PROJECT SOURCE OF TRUTH** (Abhinav, 2026-08-16). It supersedes `demo_v0.html` everywhere the older file was cited as the spec, including HANDOFF §2/§5/§7. `demo_v0.html` is frozen, read-only, kept only as the historical dark-glass record. The `unemployed` copying-rule test is now "which screen or step of `demo_scrapbook.html` does this serve?"
+**`demo_scrapbook.html` IS THE PROJECT SOURCE OF TRUTH** (Abhinav, 2026-08-16). It supersedes `demo_v0.html` everywhere the older file was cited as the spec, `demo_v0.html` is frozen, read-only, kept only as the historical dark-glass record.
 
 **Nav is four items, not five:** Today, Tracker, Profile, Settings. Knowledge base merged into Profile.
 
@@ -45,7 +44,7 @@ Today, Job kit, Tracker, Knowledge base (KB), fit score, "here because", ways-in
 
 ## Kickoff prompt (for a fresh chat resuming this project)
 
-"Build round 2 of the Job Seeker OS scrapbook redesign. Everything is already decided and on disk, so do not re-run intake and do not re-ask what was already settled.
+"Build round 2 of the inbetween_ scrapbook redesign. Everything is already decided and on disk, so do not re-run intake and do not re-ask what was already settled.
 
 Read these first, in order: `.design-memory/plan.md` (round 2 scope 2A to 2F is at the top, plus the north star and the round 1 locked decisions below it), `.design-memory/handoff.md`, `.design-memory/lessons.md`, `.design-memory/journal.md`, `.design-memory/content-inventory.md` (the data-field contract), and `PLAN_v1.1_edits_in_progress.md` (the plan-level product decisions).
 

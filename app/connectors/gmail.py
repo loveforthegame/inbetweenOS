@@ -32,7 +32,7 @@ _TRACKING = re.compile(r"(utm_|trk=|trackingId=|refId=)", re.I)
 
 
 def configured() -> bool:
-    return bool(os.environ.get("JOBSEEKER_GMAIL_USER") and os.environ.get("JOBSEEKER_GMAIL_APP_PASSWORD"))
+    return bool(os.environ.get("INBETWEEN_GMAIL_USER") and os.environ.get("INBETWEEN_GMAIL_APP_PASSWORD"))
 
 
 def _decode(value: str | None) -> str:
@@ -81,12 +81,12 @@ def _job_links(text: str) -> list[str]:
 
 def fetch(days: int = 7, limit: int = 40) -> list[RawJob]:
     """Reads recent alert emails and turns their links into jobs to enrich later."""
-    user = os.environ.get("JOBSEEKER_GMAIL_USER")
-    password = os.environ.get("JOBSEEKER_GMAIL_APP_PASSWORD")
+    user = os.environ.get("INBETWEEN_GMAIL_USER")
+    password = os.environ.get("INBETWEEN_GMAIL_APP_PASSWORD")
     if not user or not password:
         raise SourceUnavailable(
             "Gmail alerts need your address and a Google app password. "
-            "Set JOBSEEKER_GMAIL_USER and JOBSEEKER_GMAIL_APP_PASSWORD, then hunt again."
+            "Set INBETWEEN_GMAIL_USER and INBETWEEN_GMAIL_APP_PASSWORD, then hunt again."
         )
     try:
         conn = imaplib.IMAP4_SSL(IMAP_HOST)

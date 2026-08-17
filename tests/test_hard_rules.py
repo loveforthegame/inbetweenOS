@@ -207,8 +207,8 @@ class TestRule4EveryNumberTracesToTheKnowledgeBase:
         assert rejected[0]["reason"]
 
     def test_devanagari_numerals_are_compared_as_numbers(self):
-        """Ported from career-ops: a CV that spells its numbers in another script used
-        to produce zero claims and pass a gate that had checked nothing."""
+        """A CV that spells its numbers in another script used to produce zero claims
+        and pass a gate that had checked nothing."""
         from app.services import verify
 
         assert verify.extract_claims("४० merchants")

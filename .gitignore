@@ -6,19 +6,27 @@ build/
 __pycache__/
 *.pyc
 
-# The user's own directory, if anyone points JOBSEEKER_HOME inside the repo
-.jobseeker-os/
+# The user's own directory, if anyone points INBETWEEN_HOME inside the repo
+.inbetween/
+
+# Real personal documents used to test the product. Never published.
+CV/
 
 # Promo build tooling. The rendered mp4 in web/promo/ DOES ship; the 463MB of
 # node_modules that produced it does not.
 promo/node_modules/
 
-# Study material, read locally, never republished. unemployed/ has no LICENSE, so
-# pushing it to a public repo would be redistributing all-rights-reserved code.
-# career-ops/ is MIT but is a full clone carrying its own .git. See BORROWED.md.
+# Local study material. Never published.
 reference/
 
 # Machine-local tool state, not project state.
 .claude/scheduled_tasks.lock
 
 .DS_Store
+
+# Private planning history. Stays on disk, not published.
+BORROWED.md
+REFERENCE_APPS.md
+HANDOFF.md
+PLAN_v1.0.md
+PLAN_v1.1_edits_in_progress.md

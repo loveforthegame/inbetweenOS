@@ -8,12 +8,12 @@
 > teal/Amatic-SC "Exaggerated Minimalism" system (Job Board/Recruitment category default).
 > That output is DISCARDED per this skill's own rule ("a real project design system OVERRIDES
 > inferred palettes — inject it, don't infer"). This file is instead seeded VERBATIM from
-> `C:\Users\ue\Desktop\JOB seeker OS\Design_language_v2.md`, the project's own locked design
+> `C:\Users\ue\Desktop\inbetween_\Design_language_v2.md`, the project's own locked design
 > language ("Pesto" scrapbook system). Do not re-run search.py to regenerate this file.
 
 ---
 
-**Project:** Job Seeker OS Scrapbook
+**Project:** inbetween_ Scrapbook
 **Source of truth:** `Design_language_v2.md` (verbatim)
 **Category:** Job Board/Recruitment tool, reskinned to a scrapbook/handmade-paper visual system
 

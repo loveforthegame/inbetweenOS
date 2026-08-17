@@ -60,7 +60,7 @@ def _arm_schedule(user_id: str) -> None:
         log.exception("could not arm the daily hunt")
 
 
-app = FastAPI(title="Job Seeker OS", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="inbetween_", version="1.0.0", lifespan=lifespan)
 
 @app.middleware("http")
 async def one_transaction_per_request(request: Request, call_next):

@@ -6,7 +6,7 @@ import { FONT, SHOTS, T } from '../tokens';
 
 const DUR = SHOTS.s4.duration;
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
-const WORDMARK = 'Job Seeker OS';
+const WORDMARK = 'inbetween_';
 const GLYPH_CUE = (i: number) => 12 + i * 1.5; // last glyph lands ~42 (impact pin)
 
 export const S4End: React.FC = () => {

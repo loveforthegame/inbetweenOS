@@ -1,9 +1,9 @@
-# Job Seeker OS promo — production spec & decision record
+# inbetween_ promo — production spec & decision record
 
 Mode: 自主自由创作 (autonomous free creation), video-shotcraft pipeline stages 0-7.
 
 ## Stage 0 — product brief
-- Product: Job Seeker OS — local-first job search tool for Indian tech job seekers.
+- Product: inbetween_ — local-first job search tool for Indian tech job seekers.
   Positioning line (from product): "Your job hunt, run like an operating system. It
   hunts every morning, explains every score, and preps every application. You press
   every send."
@@ -41,7 +41,7 @@ Mode: 自主自由创作 (autonomous free creation), video-shotcraft pipeline st
 | S1 | 0 | 126 | kicker; goal sentence lands word-by-word (cue 8+i*4); caret solid->blink; breath; Compile press + dual accent ripple (62); 5 real chip captures pop (74+i*6, pop ladder 0.40->0.22); still ~19f |
 | S2 | 126 | 106 | glass panel grows with content; "FIRST HUNT · 07:12" + summary (6-18); real scan rows at 30/39/47/54 (body first, spinner, "N found" +15f); completion line + single border pulse (76-88); still >=15f |
 | S3 | 232 | 136 | real Today page (hero-hidden backplate + 3x hero row capture composited); spotlight roam 6-30, lock pulse, push 36-52 (zoom .88->1.42, rotY16/rotX6); rise 52-62; hover bob; beam lap1 66-80 / lap2 84-100; score ring + DigitRoll 0->87 (64-90) cyan glow; spark burst 90-104 (seeded, deterministic); 3D annotation 68-100 ("resume + referral paths + coaching, ready."); reseat 102-120; camera dead-locked still 120-136 |
-| S4 | 368 | 82 | tagline "It prepares everything. You press every send." (0-10); lockup: gradient logo-mark + "Job Seeker OS" letterpress glyphs 12+i*1.5 (land ~42); subline "runs on your laptop — nothing leaves it" (44-54); hold 42->82 = 40f (1.33s >= 1s) |
+| S4 | 368 | 82 | tagline "It prepares everything. You press every send." (0-10); lockup: gradient logo-mark + "inbetween_" letterpress glyphs 12+i*1.5 (land ~42); subline "runs on your laptop — nothing leaves it" (44-54); hold 42->82 = 40f (1.33s >= 1s) |
 
 ## Recorded deviations / adaptations (autonomous decisions)
 1. type-and-filter typing granularity: word-by-word (4f/word) instead of 3f/char —

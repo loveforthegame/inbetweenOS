@@ -139,7 +139,7 @@ def export_all(db: Session, user_id: str) -> dict[str, Any]:
     }
     payload: dict[str, Any] = {
         "exported_at": utcnow().isoformat(),
-        "app": "jobseeker-os",
+        "app": "inbetween",
         "version": "1.0.0",
         "user_id": user_id,
     }

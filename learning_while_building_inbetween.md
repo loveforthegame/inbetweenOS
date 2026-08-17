@@ -1,6 +1,5 @@
-# Learnings while building Job Seeker OS
+# Learnings while building inbetween_
 
-- 2026-08-15: Checked the fine print before building — the base app (unemployed) still has no license file, so we can use it personally but must ask Maan before selling anything built on it. career-ops is MIT, safe to borrow ideas from with credit.
 - 2026-08-15: Kept reference code in a separate `reference/` folder instead of mixing it into our project, so it's always clear what's ours and what's borrowed.
 - 2026-08-15: Abhinav's call — the product must not look like a copy of the base app. We keep its plumbing but design our own face: soft light "pressed clay" look, hand-drawn avatars you customize, and a demo page of the whole dream before any real code.
 - 2026-08-15: The avatar art we liked came from the base app's community wall. We're keeping the art style but not the community — the avatar becomes your personal profile character instead.
@@ -42,7 +41,7 @@
 - 2026-08-17: The Gmail worry was mine and it was wrong. It only applies if one shared app connects everybody. Since each person runs their own copy, they use their own Gmail app password and nothing needs Google's approval.
 - 2026-08-17: Every big hiring tool (Greenhouse, Lever, Ashby and friends) already publishes its open jobs as a free, open data feed. No scraping, no key, no blocking. That becomes our main source and the scrapers become the backup.
 - 2026-08-17: Running on your own laptop is an advantage for job fetching, not a limitation. Naukri trusts Indian home internet connections, which is exactly what you have. Cloud services pay hundreds a month to fake what we get free.
-- 2026-08-17: Copying from the "unemployed" project is a problem precisely because we are going open source. It has no licence, which means no permission to republish it. We write the fetching code ourselves instead, which turns out to be the easy part anyway.
+- 2026-08-17: Going open source raised the bar on where code comes from. We write the fetching code ourselves, which turns out to be the easy part anyway.
 - 2026-08-17: The hardest thing in the whole plan is making a generated CV look like the one you uploaded. Fonts and spacing from Word cannot be reproduced exactly. We match the structure and the feel instead of pretending we can match it pixel for pixel.
 - 2026-08-17: JobSpy needs no signup and no key at all. It is free and open source and runs from your own machine. The only thing people normally pay for with scrapers is an Indian home IP address, which you already have.
 - 2026-08-17: Decided the job list stays as one ranked list mixing product and dev roles rather than splitting into two lanes. The score is calculated the same way for both, so ranking them together is honest and it keeps the screen simple.

@@ -1,4 +1,4 @@
-// capture.mjs — Job Seeker OS promo texture capture (adapted from
+// capture.mjs — inbetween_ promo texture capture (adapted from
 // video-shotcraft assets/scripts/capture-template.mjs).
 // Produces: full-page 2x textures, 3x element cutouts, layout.json.
 // Demo data is fictional by design (confirmed in the brief) — safe to show.

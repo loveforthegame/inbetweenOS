@@ -24,12 +24,12 @@ Today queue's score ring briefly shows a smaller number than the true score (e.g
 - Subhead: "It hunts every morning, explains every score, and preps every application. You press every send."
 - Trust list (3 items, checkmark icon each): "runs on your laptop — nothing leaves it" / "never sends anything for you" / "never hides a job without a reason you can read"
 - CTA button: "Set up — about 3 minutes"
-- App-window frame title bar: "job seeker os — the morning hunt, live"
+- App-window frame title bar: "inbetween_ — the morning hunt, live"
 - Reel scene 1: `"product roles in Bangalore, 25L+, no service companies"` -> chips role/where/pay/exclude -> verdict line "you speak, it compiles — nothing runs unseen"
 - Reel scene 2: scan rows (Naukri/Indeed/Glassdoor "6 found", 92 company boards "5 found", Gmail alerts "2 found") -> verdict "every morning, every board, filtered with reasons"
 - Reel scene 3: hit card (Razorpay logo, "PM — Payments · Razorpay", "resume + referral paths + coaching, ready", score "87") -> verdict "it prepares everything · you press every send"
 - Caption under reel: "the pitch, in 12 seconds"
-- Real mp4 (`promo/out/jobseeker-os-promo.mp4`) takes over from the coded reel once it can play through; caption/step-dots hide when it does.
+- Real mp4 (`promo/out/inbetween-promo.mp4`) takes over from the coded reel once it can play through; caption/step-dots hide when it does.
 - Demo-mode switcher (bottom right, decorative/out of scope for the product itself): DEMO / Day 1 / Returning
 
 **Assets:** avatar SVG (64px) top-left of copy column. Background ambient ombient video (Pexels) behind the reel scenes when motion isn't reduced.

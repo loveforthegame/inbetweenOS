@@ -62,8 +62,8 @@ class LLMUnavailable(RuntimeError):
 
 
 def detect_backend() -> Backend:
-    if os.environ.get("JOBSEEKER_FORCE_BACKEND") in ("sdk", "cli", "none"):
-        return os.environ["JOBSEEKER_FORCE_BACKEND"]  # type: ignore[return-value]
+    if os.environ.get("INBETWEEN_FORCE_BACKEND") in ("sdk", "cli", "none"):
+        return os.environ["INBETWEEN_FORCE_BACKEND"]  # type: ignore[return-value]
     if os.environ.get("ANTHROPIC_API_KEY"):
         return "sdk"
     if shutil.which("claude"):
@@ -82,7 +82,7 @@ def assert_not_cheap(task: str, model: str) -> None:
     if task in ARTIFACT_TASKS and any(c in model.lower() for c in CHEAP_MODELS):
         raise ValueError(
             f"'{task}' carries your name and may not run on {model}. "
-            "Set JOBSEEKER_MODEL_ARTIFACT to a full-size model."
+            "Set INBETWEEN_MODEL_ARTIFACT to a full-size model."
         )
 
 

@@ -9,14 +9,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 def _default_home() -> Path:
     """The one directory. Overridable so tests never touch a real install."""
-    env = os.environ.get("JOBSEEKER_HOME")
+    env = os.environ.get("INBETWEEN_HOME")
     if env:
         return Path(env).expanduser()
-    return Path.home() / ".jobseeker-os"
+    return Path.home() / ".inbetween"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="JOBSEEKER_", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="INBETWEEN_", extra="ignore")
 
     home: Path = _default_home()
     host: str = "127.0.0.1"
@@ -38,7 +38,7 @@ class Settings(BaseSettings):
 
     @property
     def db_path(self) -> Path:
-        return self.home / "jobseeker.db"
+        return self.home / "inbetween.db"
 
     @property
     def db_url(self) -> str:
@@ -62,7 +62,7 @@ _settings: Settings | None = None
 
 
 def get_settings() -> Settings:
-    """Read once. Tests reset it via reset_settings() after moving JOBSEEKER_HOME."""
+    """Read once. Tests reset it via reset_settings() after moving INBETWEEN_HOME."""
     global _settings
     if _settings is None:
         _settings = Settings()

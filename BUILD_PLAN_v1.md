@@ -1,4 +1,4 @@
-# BUILD PLAN v1 — Job Seeker OS
+# BUILD PLAN v1 — inbetween_
 
 **Status:** written 2026-08-17. This is the plan for building the real product. Nothing here is built yet.
 
@@ -34,7 +34,7 @@ Decided, with reasons. Change these only with a recorded decision.
 | Layer | Choice | Why |
 |---|---|---|
 | Language | Python 3.11+ | The deterministic code we are reusing is Python. `sentence-transformers` is Python. |
-| API | FastAPI + uvicorn | Proven in `unemployed` at this exact shape. Local, single process. |
+| API | FastAPI + uvicorn | Local, single process, no deploy step. |
 | Storage | SQLite via SQLAlchemy 2 + Alembic | Zero setup, one file, backs up by copying. Correct default for local-first. |
 | Embeddings | `sentence-transformers`, bge-small-en-v1.5, local | No API key, nothing leaves the machine, free per query. |
 | Generation | Anthropic SDK, `claude-sonnet-5` base, `claude-opus-5` escalated | PLAN v1.1: Claude is the brain from day one, one LLM seam. |
@@ -43,7 +43,7 @@ Decided, with reasons. Change these only with a recorded decision.
 | Job sources | Tiered. See §3a. | ATS public JSON first, JobSpy second, paid API optional |
 | Frontend | Vanilla ES modules, no framework, no build step | See below. |
 | Scheduler | `APScheduler` in-process | One process, no daemon, no cron dependency. |
-| Entry point | `run.sh` / `run.cmd` starts uvicorn and opens the browser | Matches how `unemployed` ships. |
+| Entry point | `run.sh` / `run.cmd` starts uvicorn and opens the browser | One command, no setup page. |
 
 ## 3a. Job sources, tiered
 
@@ -96,7 +96,7 @@ PLAN v1.1 already commits to one LLM seam. This is a branch inside it, not a sec
 
 **Decision: split the demo into ES modules, serve them statically from FastAPI, keep it vanilla, no build step.** If a screen later becomes painful, adopt a framework for that screen only. Do not adopt one preemptively.
 
-**Consequence: no Node runtime requirement.** The handful of deterministic `career-ops` scripts we want get ported to Python rather than shelled out to. See `BORROWED.md`.
+**Consequence: no Node runtime requirement.** Every deterministic helper is written in Python rather than shelled out to another runtime.
 
 ## 4. Architecture
 
@@ -150,7 +150,7 @@ If a new feature is not on the second list, it does not call a model.
 ## 5. Repo layout
 
 ```
-jobseeker-os/
+inbetween/
   run.sh  run.cmd  run.ps1
   pyproject.toml
   BUILD_PLAN_v1.md  BORROWED.md  OPEN_DECISIONS.md  ALFRED_spec.md
@@ -178,11 +178,11 @@ jobseeker-os/
 
 ## 6. Data model
 
-Start from `unemployed`'s schema shape, which already covers this domain, and change it to match our data-field contract. Tables:
+The schema follows our data-field contract. Tables:
 
 `candidate_profile` · `kb_chunks` · `preferences` · `companies` · `jobs` · `job_requirements` · `job_embeddings` · `matches` · `resumes` · `resume_templates` · `applications` · `contacts` · `pipeline_runs` · `ingestion_runs`
 
-Additions our contract needs that `unemployed`'s does not have:
+What our contract needs on top of the obvious ones:
 
 - `jobs.apply_url` — the direct application link, distinct from the posting source. Absent from both the reference and the demo, and everything an applier does depends on it.
 - `jobs.filtered_reason` — the readable reason a job was filtered, so hard rule 3 is storage-level rather than presentational.
@@ -324,12 +324,12 @@ The rule: **if it is in `demo_scrapbook.html`, it ships in v1.** This table exis
 Open source, local-first, one command.
 
 ```
-uvx jobseeker-os
+uvx inbetween
 ```
 
 `uv` handles the Python version, the virtualenv, and the dependencies. The app starts uvicorn on a local port and opens the browser. No Docker, no Node, no database server, no account.
 
-Fallbacks for people who do not have `uv`: `pipx install jobseeker-os`, or download the release zip and run `run.sh` / `run.cmd` / `run.ps1`, which is how `unemployed` already ships.
+Fallbacks for people who do not have `uv`: `pipx install inbetween`, or download the release zip and run `run.sh` / `run.cmd` / `run.ps1`.
 
 | Platform | Status |
 |---|---|

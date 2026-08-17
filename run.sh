@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Job Seeker OS. One command, a browser opens, everything stays on this machine.
+# inbetween_. One command, a browser opens, everything stays on this machine.
 set -euo pipefail
 cd "$(dirname "$0")"
 

@@ -1,4 +1,4 @@
-// Screen-space narration caption, reskinned to Job Seeker OS tokens
+// Screen-space narration caption, reskinned to inbetween_ tokens
 // (origin: video-shotcraft assets/lib/Caption.tsx — template used mono+amber;
 // here: the product's own .lbl voice — Inter 600, uppercase, letterspaced).
 import { interpolate, useCurrentFrame } from 'remotion';

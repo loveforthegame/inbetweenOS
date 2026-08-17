@@ -37,7 +37,7 @@ def _load():
     except Exception:
         _load_error = (
             "Search by meaning needs the local embedding model, which is not installed yet. "
-            "Install it once with: pip install 'jobseeker-os[embeddings]'"
+            "Install it once with: pip install 'inbetween[embeddings]'"
         )
         raise EmbeddingsUnavailable(_load_error)
     try:

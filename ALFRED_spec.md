@@ -2,7 +2,7 @@
 
 **Status:** specified 2026-08-17, not built. Depends on v1 being complete through B9. See `BUILD_PLAN_v1.md`.
 
-**One line:** Alfred is the Job Seeker OS as an agent. Per user, invoked by a button, it arrives already knowing your situation, and it can drive every tool the app has without being able to do anything the app cannot.
+**One line:** Alfred is the inbetween_ as an agent. Per user, invoked by a button, it arrives already knowing your situation, and it can drive every tool the app has without being able to do anything the app cannot.
 
 ---
 

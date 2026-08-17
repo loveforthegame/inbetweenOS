@@ -50,8 +50,8 @@ function wireNav(backFn, nextFn) {
 
 function reelHTML() {
   return `<div class="heroframe"><span class="tape tl"></span><span class="tape tr"></span>
-  <div class="appwin" id="appwin" aria-label="What Job Seeker OS does, in three beats">
-    <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">job seeker os: the morning hunt, live</span></div>
+  <div class="appwin" id="appwin" aria-label="What inbetween_ does, in three beats">
+    <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">inbetween_: the morning hunt, live</span></div>
     <div class="stage">
     <div class="reel-scenes" id="reel-scenes">
     <div class="scene" data-s="0">
@@ -77,7 +77,7 @@ function reelHTML() {
       <div class="r-verdict">it prepares everything · you press every send</div>
     </div>
     </div>
-    <video class="promo-vid" id="promo-vid" muted loop playsinline preload="auto" src="/static/promo/jobseeker-os-promo.mp4"></video>
+    <video class="promo-vid" id="promo-vid" muted loop playsinline preload="auto" src="/static/promo/inbetween-promo.mp4"></video>
     <span class="cap" id="reel-cap">the pitch, in 12 seconds</span>
     <div class="step-dots"><i class="on"></i><i></i><i></i></div>
     </div>

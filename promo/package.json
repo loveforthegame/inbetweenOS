@@ -1,10 +1,10 @@
 {
-  "name": "jobseeker-os-promo",
+  "name": "inbetween-promo",
   "version": "1.0.0",
   "private": true,
   "scripts": {
     "capture": "node scripts/capture.mjs",
-    "render": "remotion render src/index.ts Promo out/jobseeker-os-promo.mp4"
+    "render": "remotion render src/index.ts Promo out/inbetween-promo.mp4"
   },
   "dependencies": {
     "@remotion/cli": "4.0.242",

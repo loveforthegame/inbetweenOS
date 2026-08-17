@@ -1,5 +1,5 @@
 [project]
-name = "jobseeker-os"
+name = "inbetween"
 version = "1.0.0"
 description = "A local-first job hunt operating system. It never sends anything. You press every send."
 readme = "README.md"
@@ -33,7 +33,7 @@ aggregators = ["python-jobspy>=1.1.80"]
 dev = ["pytest>=8.3", "pytest-asyncio>=0.24"]
 
 [project.scripts]
-jobseeker-os = "app.__main__:main"
+inbetween = "app.__main__:main"
 
 [build-system]
 requires = ["hatchling"]

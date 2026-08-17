@@ -1,4 +1,4 @@
-# Job Seeker OS
+# inbetween_
 
 A local-first job hunt operating system.
 
@@ -12,7 +12,7 @@ drafts the words, and tracks the whole pipeline.
 ## Run it
 
 ```
-uvx jobseeker-os
+uvx inbetween
 ```
 
 Or, from a clone:
@@ -49,7 +49,7 @@ a code review.
 
 ## Your data
 
-Everything lives in one directory, `~/.jobseeker-os` by default. Back it up by copying
+Everything lives in one directory, `~/.inbetween` by default. Back it up by copying
 that folder. Delete it and the product is gone, including every trace of your job
 search. Settings has an export button and a delete button that do the same thing from
 inside the app.
@@ -71,8 +71,8 @@ An API key is not required. The app picks whichever credential exists:
 ## Optional extras
 
 ```
-pip install 'jobseeker-os[embeddings]'    # search by meaning, local, ~130MB once
-pip install 'jobseeker-os[aggregators]'   # Naukri, Indeed, Glassdoor via JobSpy
+pip install 'inbetween[embeddings]'    # search by meaning, local, ~130MB once
+pip install 'inbetween[aggregators]'   # Naukri, Indeed, Glassdoor via JobSpy
 ```
 
 Search by meaning needs the first one. Without it, the app says so rather than
@@ -86,8 +86,8 @@ connection, running software on their own laptop.
 
 ## Gmail alerts, read only
 
-Optional, off by default. Set `JOBSEEKER_GMAIL_USER` and
-`JOBSEEKER_GMAIL_APP_PASSWORD` (a Google app password, not your account password). The
+Optional, off by default. Set `INBETWEEN_GMAIL_USER` and
+`INBETWEEN_GMAIL_APP_PASSWORD` (a Google app password, not your account password). The
 connector imports `imaplib` and never `smtplib`, opens the mailbox read-only, and only
 ever issues SELECT, SEARCH and FETCH. A test asserts that by reading the file.
 
@@ -97,13 +97,6 @@ ever issues SELECT, SEARCH and FETCH. A test asserts that by reading the file.
 uv run pytest              # the suite, including the eight hard-rule checks
 uv run python -m app       # run it
 ```
-
-## Credit
-
-- Deterministic fact-verification and status normalisation ported from
-  [career-ops](https://github.com/santifer/career-ops) by Santiago Fernandez de
-  Valderrama, MIT. Ported files are logged in `BORROWED.md`.
-- Board connectors are written from each vendor's own public API documentation.
 
 ## Licence
 

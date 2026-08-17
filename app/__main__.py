@@ -1,4 +1,4 @@
-"""`uvx jobseeker-os` / `python -m app`: start uvicorn and open the browser."""
+"""`uvx inbetween` / `python -m app`: start uvicorn and open the browser."""
 from __future__ import annotations
 
 import socket
@@ -27,7 +27,7 @@ def main() -> None:
     url = f"http://{s.host}:{port}/"
     if s.open_browser:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    print(f"Job Seeker OS is running at {url}")
+    print(f"inbetween_ is running at {url}")
     print(f"Everything lives in {s.home}. Back it up by copying that folder.")
     uvicorn.run("app.main:app", host=s.host, port=port, log_level="warning")
 
