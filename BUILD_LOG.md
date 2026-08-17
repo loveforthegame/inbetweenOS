@@ -212,11 +212,64 @@ Scope as Abhinav reset it on 2026-08-17, after the Gmail and YC work. **Two thin
 left: Alfred, and a new demo video.** Everything below numbered 3 and up is done.
 
 ### The remaining work
-1. **Alfred.** Specified in full in `ALFRED_spec.md`, not started. Held in future scope
+1. **The hunt takes four to five minutes and the screen says one or two.** Measured on a
+   real first run, 2026-08-17. Not a correctness bug: the hunt finishes and reports honestly.
+   These are the gaps, worst first, with what each one costs.
+
+   **1a. No timeout is passed to jobspy.** `jobspy_src.fetch` calls `scrape_jobs()` with
+   `site_name`, `search_term`, `location`, `results_wanted`, `hours_old`, `country_indeed`,
+   `is_remote`, `verbose`, and no timeout. It is the slowest call in the hunt and the only
+   network call whose deadline we do not set. Everything of our own uses
+   `base.TIMEOUT = httpx.Timeout(20.0, connect=10.0)`.
+
+   **1b. The jobspy queries run one at a time.** `_fetch_jobspy` is a plain
+   `for term, location in plan:` over up to `MAX_QUERIES = 10` pairs, each hitting four
+   boards. The real log shows failures 22 to 28 seconds apart, so ten queries is four to five
+   minutes. This single loop is why a hunt feels long; every other source is already parallel.
+
+   **1c. Nothing learns from a board that just refused.** Naukri answers
+   `406 recaptcha required` on query 1 and we ask it nine more times. Glassdoor answers 403
+   and we ask it nine more times. About nine wasted round trips per dead board per hunt, and
+   the reason the terminal repeats the same two lines. `jobspy_src` already tracks
+   `ASKED_SITES` and `ANSWERED_SITES` for the honest amber status, so the information needed
+   to drop a site mid-run is already being collected.
+
+   **1d. No overall deadline on a hunt.** Nothing says "stop after N minutes and keep what
+   you have". Two sequential loops sit behind that with bad worst cases:
+   `_fill_missing_descriptions` is a `for` loop of up to `DETAIL_LIMIT = 120` requests at 20s
+   each, and the link check is up to `LINK_CHECK_LIMIT = 25` HEAD requests at 8s each.
+
+   **1e. jobspy's own logger writes to the terminal.** We pass `verbose=0` and its logger
+   still emits ERROR lines for Naukri's captcha and Glassdoor's 403. Those are expected, and
+   the app already reports them in amber, so a user watching the terminal sees alarming red
+   text for a condition that is handled. Nothing suppresses that logger.
+
+   **1f. No retries anywhere.** A single blip loses that board for the whole run.
+
+   **1g. The scanning screen has no elapsed time, no per-board progress and no cancel.** It
+   shows queued, then scanning, then the outcome. For four minutes.
+
+2. **The coffee video, on the scanning step.** Abhinav has recorded it. Where it goes:
+   - The file: `web/promo/`, alongside `inbetween-promo.mp4`. Served from
+     `/static/promo/<name>.mp4`; `app.main` mounts `web/` at `/static`.
+   - The place: `obHunt` in `web/js/screens/onboarding.js`. The paragraph to replace is
+     `<p class="ob-note" id="scan-note">This takes a minute or two. It is reading real boards,
+     right now, from your machine.</p>`, which is the sentence that is currently wrong.
+   - The pattern to copy: `startReel` in the same file already embeds a video honestly. It
+     only takes over on `canplaythrough` and removes itself on `error`, so a missing or
+     unplayable file is not an error state, just the text remaining. Do the same here, and
+     honour `rm` (reduced motion) as that function does.
+   - The copy has to give the real number. "One or two minutes" is measurably false. Say four
+     to five, and say what it is doing. Run the words through the house style rules in
+     `CLAUDE.md` first.
+   - The four checks still have to pass. `logo_integrity.py` covers logos, not video, and
+     `build_guards.py` will fail on an em dash in the new copy.
+
+3. **Alfred.** Specified in full in `ALFRED_spec.md`, not started. Held in future scope
    deliberately: keep the spec current, do not start it. Eight phases, A1 to A8, and each
    ships alone. A1 is `build_status()` and the status projection, deterministic and no model.
    Stopping after A4 still leaves something worth using.
-2. **Region packs.** Future scope, 2026-08-17. The product is India only and now says so in
+4. **Region packs.** Future scope, 2026-08-17. The product is India only and now says so in
    the README, above the fold, with other regions named as coming. The work when it happens:
    one data file next to `companies.json` holding city aliases, country tokens, the currency
    symbol with its units and pay floor and ceiling, the aggregator site list, and which seed
@@ -226,7 +279,14 @@ left: Alfred, and a new demo video.** Everything below numbered 3 and up is done
    render `₹25L+`), `ingestion/relevance.py:140` (rejects a job as "not remote from India"),
    `ingestion/cities.py` (20 Indian city aliases, `INDIA_TOKENS`). Ship two packs, not one: a
    seam with a single implementation is a guess. `connectors/yc.py` `INDIA_WORDS` moves too.
-3. **A new demo video.** The current one is off brand, see below. Deferred again, not now.
+5. **More professions.** Only seven are askable: product, software, ai-ml, data, devops,
+   design, content. Sales, finance, people, legal, support, operations and program are
+   classified so a rejection can name them, but nobody in those jobs can hunt. The gap is the
+   same one content had: no role chip means the role filter switches OFF, so they get every
+   job rather than none. Add to `TARGET_FAMILIES`, to the aliases in
+   `role_family.families_in_sentence`, to `hunt.FAMILY_WORDS`, and to the picker list in
+   `onboarding.js`, which a test asserts stays in step.
+6. **A new demo video.** The welcome one is off brand, see below. Deferred again, not now.
 
 ### Done on 2026-08-17, after round 3
 3. **Gmail alerts, connectable.** Done on 2026-08-17, and it was not a test run. The
@@ -333,35 +393,44 @@ notice would be the one licence problem worth avoiding. `NOTICE` names them in o
 Paste this:
 
 > Continuing work on `inbetween_`, a local-first job hunt tool at
-> `C:\Users\ue\Desktop\JOB seeker OS`. Read `BUILD_LOG.md` first, then `CLAUDE.md`. Do
-> not re-plan or re-QA anything already recorded there.
+> `C:\Users\ue\Desktop\JOB seeker OS`. Read `BUILD_LOG.md` first, then `CLAUDE.md`. Do not
+> re-plan or re-QA anything already recorded there.
 >
-> State: v1 is complete at tag `v1.2.0` on `main`. Three QA rounds are recorded in
-> `QA_ROUND1_findings.md`, `QA_ROUND2_findings.md` and `QA_ROUND3_findings.md`, and every
-> defect any of them found is fixed and covered by a test. 343 tests pass and all four
-> checks are green. On the real CV and the real criteria one hunt returns 4,087 seen and
-> 44 worth reading, at a median fit score of 72. Section 5 of `BUILD_LOG.md` lists the
-> traps this codebase has already hit, do not rediscover them.
+> State: v1.5.0 on `main`, pushed to `github.com/loveforthegame/inbetweenOS`, public, MIT.
+> 538 tests pass, all four checks are green, and CI runs them on Ubuntu and Windows across
+> Python 3.11 and 3.13. Three QA rounds and every defect they found are recorded and fixed.
+> Section 5 lists the traps this codebase has already hit; do not rediscover them.
 >
-> Rules that matter: every string a user reads is plain and short, no em dashes, and
-> length limits are enforced in code rather than asked for in a prompt. Deterministic
-> code decides ranking, filtering, seniority, role family, pay and dedup; the model only
-> writes prose. Anything that cannot be computed is marked unavailable, never guessed and
-> never scored as full marks. A green light means something was actually checked. After
-> any change, `uv run pytest` plus the three scripts in `checks/` all have to pass, and
-> non-trivial logic leaves one runnable check behind.
+> Rules that matter: every string a user reads is plain and short, no em dashes, and length
+> limits are enforced in code rather than asked for in a prompt. Deterministic code decides
+> ranking, filtering, seniority, role family, pay and dedup; the model only writes prose.
+> Anything that cannot be computed is marked unavailable, never guessed and never scored as
+> full marks. A green light means something was actually checked. After any change,
+> `uv run pytest` plus the three scripts in `checks/` all have to pass, and non-trivial logic
+> leaves one runnable check behind, proven by breaking it once.
 >
-> Two things are left: Alfred, fully specified in `ALFRED_spec.md` and deliberately held in
-> future scope, so keep the spec current and do not start it unless I say so; and a new demo
-> video, because the current one is off brand. Gmail is connectable from the screen and the
-> YC toggle reads a real feed, both done and covered by tests, so do not re-plan either.
-> Thumbs up and down on AI written content is cut, not deferred, so do not raise it. Tell me
-> which one you want before starting, plan it, show me the plan, and wait for approval.
+> **What I want next, in this order.** Section 6 has the detail for every one of these.
 >
-> It is open source under MIT. `LICENSE`, `NOTICE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`
-> and `SECURITY.md` all exist. Ported code keeps its original copyright header and is logged
-> in `BORROWED.md` and `NOTICE`.
+> **1. The hunt takes four to five minutes and the screen claims one or two.** Nothing is
+> broken, it is slow and it is noisy. Seven gaps, in `BUILD_LOG.md` section 6 item 1: no
+> timeout passed to jobspy at all; the ten jobspy queries run one at a time and that loop is
+> the whole four minutes; a board that just answered "captcha required" gets asked nine more
+> times in the same hunt; no overall deadline, with a 120-request loop and a 25-request loop
+> behind it; jobspy's own logger prints red ERROR lines for conditions we already handle in
+> amber; no retries anywhere; and the scanning screen has no elapsed time, no per-board
+> progress and no cancel. Plan it, show me the plan, wait for approval.
 >
-> To run it: `python -m app`, then open `http://127.0.0.1:8765`. Data lives in
-> `~/.inbetween`, delete that folder for a true first run. My CV is in `CV/` and is
-> gitignored, keep it that way.
+> **2. The coffee video on the scanning step.** I have recorded it. Section 6 item 2 says
+> which file to drop it beside, which paragraph in `obHunt` to replace, and which existing
+> function to copy so a missing video degrades to text instead of breaking. The copy must say
+> the real number of minutes, because "one or two" is measurably false.
+>
+> Held in future scope, do not start unless I say so: **Alfred** (fully specified in
+> `ALFRED_spec.md`), **region packs** (the product is India only), **more professions** (seven
+> are askable, seven more are classified but cannot be hunted for), and **a new welcome
+> video**. Thumbs up and down on AI written content is cut, not deferred, so do not raise it.
+>
+> To run it: `.\run.ps1`, then open the address it prints. Data lives in `~/.inbetween`;
+> delete that folder for a true first run. My CV is in `CV/` and is gitignored, keep it that
+> way. Expect red Naukri and Glassdoor errors in the terminal: those are jobspy's logger, the
+> boards genuinely refuse a home machine, and the app already reports it in amber.

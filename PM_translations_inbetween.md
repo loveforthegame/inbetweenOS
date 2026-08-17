@@ -153,3 +153,6 @@
 - **Role family** , the profession a job belongs to. The app reads fourteen of them and, until now, only let you search for six. The other eight existed so it could tell you why a job was rejected.
 - **Content family** , content and brand work as its own profession: content strategist, content manager, brand strategist, brand manager, social media manager, copywriter, editor. Separate from marketing on purpose, because the two hunt for different jobs.
 - **Why no role chip is worse than a wrong one** , the filter treats a missing role as "anything goes". So a profession the app could not name did not get zero jobs, it got all of them.
+- **Timeout** , how long we wait before giving up on a board. Ours is twenty seconds. The aggregator library has none set by us, which is why a slow board can hold the whole hunt.
+- **Sequential vs parallel** , ten questions asked one after another take ten times as long as ten asked at once. The aggregator questions are the only ones still asked one at a time.
+- **Why the same error repeats** , each question is asked fresh, so a board that refused the first question refuses all ten and prints ten times.
