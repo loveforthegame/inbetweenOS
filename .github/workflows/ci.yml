@@ -1,0 +1,67 @@
+# The four checks, run by a machine on every push and every pull request.
+#
+# Same four commands CLAUDE.md requires locally, on Linux and Windows, on the oldest and
+# newest Python this project claims to support. If this is green, the change works
+# somewhere that is not the author's laptop.
+#
+# Only GitHub's own actions run here, `actions/checkout` and `actions/setup-python`, and
+# then plain `pip`. No third party action, no installer script piped from anywhere. A
+# workflow has read access to the repository and runs on every pull request, including one
+# opened by a stranger, so the shortest possible list of other people's code is the right
+# list. It also means contributors need nothing installed that Python does not ship with.
+#
+# Deliberately installs `.[dev]` and NOT the embeddings or aggregators extras. The suite is
+# built to pass without them, semantic search and the aggregator boards say so honestly when
+# absent, and leaving them out keeps a run near two minutes instead of pulling torch. It
+# also keeps CI clear of the torch and jobspy import order trap in BUILD_LOG section 5.
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A second push to the same branch cancels the first. Nobody needs the result of a commit
+  # that has already been replaced.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false # one platform failing must not hide the other one's result
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install the app and its test tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: The suite
+        run: python -m pytest -q
+
+      - name: Build guards
+        run: python checks/build_guards.py
+
+      - name: JS modules
+        run: python checks/js_modules.py
+
+      - name: Logo integrity
+        run: python checks/logo_integrity.py

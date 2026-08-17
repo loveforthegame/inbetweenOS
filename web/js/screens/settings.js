@@ -4,7 +4,7 @@
 import { api } from '../api.js';
 import { LOGOS } from '../assets/logos.js';
 import { errorHTML, esc, loadingHTML, switchHTML, toast, wireSwitches } from '../components/ui.js';
-import { brainPanelHTML, wireBrainPanel } from './onboarding.js';
+import { brainPanelHTML, gmailPanelHTML, wireBrainPanel, wireGmailPanel } from './onboarding.js';
 
 let data = null;
 
@@ -37,6 +37,9 @@ function screen(d) {
 
     <div class="sec"><span class="sec-h">Sources</span><span>${esc(d.companies.note)}</span></div>
     ${d.sources.map(sourceRow).join('')}
+
+    <div class="sec" style="margin-top:36px"><span class="sec-h">Your inbox</span></div>
+    <div id="gmail-panel">${gmailPanelHTML(d.gmail, null, false)}</div>
 
     <div class="sec" style="margin-top:36px"><span class="sec-h">Your companies</span></div>
     <div class="srow">
@@ -123,6 +126,9 @@ export async function renderSettings() {
   // No call is spent opening this screen. The panel prints the last check and its button
   // is the only thing that asks Claude anything.
   wireBrainPanel(data.brain, false);
+  // Opening this screen spends no sign in either. The panel prints the last check and the
+  // button is the only thing that touches the inbox.
+  wireGmailPanel(data.gmail, false);
 
   wireSwitches(host, async (el, on) => {
     try {

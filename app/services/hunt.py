@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.connectors import gmail as gmail_conn
-from app.connectors import jobspy_src
+from app.connectors import jobspy_src, yc
 from app.connectors.base import RawJob, SourceUnavailable
 from app.db.models import Company, IngestionRun, Job, JobRequirement, PipelineRun, utcnow
 from app.ingestion import cities, dedupe, discover, enrich, flags, relevance, role_family, seniority
@@ -104,9 +104,13 @@ def add_company(db: Session, user_id: str, name: str) -> dict[str, Any]:
 
 
 def _fetch_ats(db: Session, user_id: str) -> tuple[list[RawJob], int, list[str]]:
+    # Your list: the seeds and anything you typed in. Companies the YC feed found are
+    # fetched by `startup_feeds` instead, so the two toggles never query the same board.
     companies = [
         c
-        for c in db.scalars(select(Company).where(Company.user_id == user_id))
+        for c in db.scalars(
+            select(Company).where(Company.user_id == user_id, Company.via.is_distinct_from(yc.KEY))
+        )
         if c.ats_kind and c.ats_token
     ]
     jobs: list[RawJob] = []
@@ -355,12 +359,26 @@ def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -
 
     if toggles.get("startup_feeds"):
         r = start_run("startup_feeds")
-        got, _, errors = _fetch_startup_feeds(db, user_id)
-        collected.extend(got)
-        r.fetched = len(got)
-        r.status = "ok" if got else "empty"
-        if errors:
-            r.error = "; ".join(errors[:3])
+        try:
+            got, boards, errors = _fetch_startup_feeds(db, user_id)
+            collected.extend(got)
+            r.fetched = len(got)
+            r.status = "ok" if got else "empty"
+            if errors:
+                # Reading a stale list, or stopping at the probe cap, is not a finished
+                # run. Same rule the aggregators follow.
+                if got:
+                    r.status = "partial"
+                r.error = "; ".join(errors[:3])
+            elif not boards:
+                r.status = "empty"
+                r.error = "no YC company with a public board found yet, it grows each hunt"
+        except SourceUnavailable as exc:
+            r.status = "failed"
+            r.error = str(exc)[:400]
+        except Exception as exc:  # one source must never end the hunt
+            r.status = "failed"
+            r.error = f"{exc.__class__.__name__}: {exc}"[:400]
         r.finished_at = utcnow()
 
     # --- one collapse across every source, then the door
@@ -414,17 +432,96 @@ def run(db: Session, user_id: str, *, kind: str = "hunt", actor: str = "user") -
     }
 
 
+# How many unknown YC companies one hunt is allowed to probe. Discovery tries up to six
+# ATS providers per token, so this is the difference between a hunt and a coffee break.
+# The list grows every hunt and the skipped count is reported, never hidden.
+YC_PROBES_PER_HUNT = 10
+
+
+def _grow_yc_list(db: Session, user_id: str) -> tuple[int, int, str, list[str]]:
+    """Read YC's hiring list and find boards for a few companies we have not tried yet.
+
+    Returns how many boards were added, how many candidates are still unprobed, where the
+    directory came from, and anything that went wrong. A company with no public board is
+    remembered as a miss so its eighteen requests are never spent twice.
+    """
+    errors: list[str] = []
+    try:
+        companies, origin = yc.hiring()
+    except SourceUnavailable as exc:
+        return 0, 0, "", [str(exc)]
+
+    known = set(db.scalars(select(Company.slug).where(Company.user_id == user_id)))
+    missed = yc.read_probed()
+    todo = [
+        c for c in yc.candidates(companies)
+        if discover.slugify(c["name"]) not in known and c.get("slug", c["name"]) not in missed
+    ]
+
+    # Probed in parallel. A miss costs the full eighteen requests, and ten misses in a row
+    # took two minutes when this ran one at a time. The session is not thread safe, so the
+    # pool only probes and every row is written back here on this thread.
+    batch = todo[:YC_PROBES_PER_HUNT]
+    results: list[tuple[dict, Any]] = []
+    with cf.ThreadPoolExecutor(max_workers=BOARD_WORKERS) as ex:
+        futures = {ex.submit(discover.discover, c["name"]): c for c in batch}
+        for fut in cf.as_completed(futures):
+            c = futures[fut]
+            try:
+                results.append((c, fut.result()))
+            except Exception as exc:  # one bad probe must not end the hunt
+                errors.append(f"{c['name']}: {exc.__class__.__name__}")
+
+    added = 0
+    for c, found in results:
+        name, slug = c["name"], c.get("slug") or discover.slugify(c["name"])
+        if found is None:
+            yc.remember_miss(slug)
+            continue
+        db.add(
+            Company(
+                user_id=user_id,
+                name=name,
+                slug=discover.slugify(name),
+                ats_kind=found.ats_kind,
+                ats_token=found.ats_token,
+                careers_url=found.board_url,
+                is_startup=True,
+                curated=False,
+                via=yc.KEY,
+                logo_key=yc.LOGO,
+            )
+        )
+        added += 1
+    if added:
+        db.flush()
+    return added, max(0, len(todo) - YC_PROBES_PER_HUNT), origin, errors
+
+
 def _fetch_startup_feeds(db: Session, user_id: str) -> tuple[list[RawJob], int, list[str]]:
-    """The curated startups, hit directly. There is no separate feed to scrape: the
-    companies marked `is_startup` in the seed list ARE the startup feed, and their
-    boards are the same free public JSON as everything else."""
+    """Y Combinator companies that are hiring, on their own job boards.
+
+    The directory says who is hiring. Discovery finds each one's public board. The boards
+    are the same free keyless JSON as everything else, and the link on a company's own
+    board is the one that still works next week.
+    """
+    added, skipped, origin, errors = _grow_yc_list(db, user_id)
+    # A cache read is the normal healthy state and saying so every hunt is noise. Only the
+    # fallback, where the feed refused and yesterday's list was used, is worth a word.
+    if "did not answer" in origin:
+        errors.append(f"the YC list is {origin}")
+    if skipped:
+        # A capped search is not a finished search, and it must not read like one.
+        errors.append(f"{skipped} more YC companies not looked at yet, {YC_PROBES_PER_HUNT} per hunt")
+
     companies = [
         c
-        for c in db.scalars(select(Company).where(Company.user_id == user_id, Company.is_startup.is_(True)))
+        for c in db.scalars(
+            select(Company).where(Company.user_id == user_id, Company.via == yc.KEY)
+        )
         if c.ats_kind and c.ats_token
     ]
     jobs: list[RawJob] = []
-    errors: list[str] = []
     with cf.ThreadPoolExecutor(max_workers=BOARD_WORKERS) as ex:
         futures = {
             ex.submit(discover.fetcher_for(c.ats_kind).fetch, c.ats_token, c.name): c

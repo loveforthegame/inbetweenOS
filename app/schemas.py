@@ -49,6 +49,11 @@ class ApiKeyIn(BaseModel):
     key: str
 
 
+class GmailKeyIn(BaseModel):
+    user: str
+    password: str
+
+
 class DailyIn(BaseModel):
     enabled: bool
     hour: int | None = None

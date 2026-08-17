@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/loveforthegame/inbetweenOS/security/advisories/new
+    about: Anything that could leak a stored secret or reach a connected account. Please do not open a public issue.
+  - name: How it works, and why
+    url: https://github.com/loveforthegame/inbetweenOS/blob/main/BUILD_LOG.md
+    about: The current state of the build, and every trap this codebase has already fallen into.

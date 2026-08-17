@@ -50,12 +50,20 @@ def home(tmp_path, monkeypatch):
     # No backend by default: a test must never depend on a machine having a key.
     monkeypatch.setenv("INBETWEEN_FORCE_BACKEND", "none")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    # Same rule for the inbox. With these set, a test would sign in to a real Gmail
+    # account over the network, and pass or fail on whose machine it ran.
+    monkeypatch.delenv("INBETWEEN_GMAIL_USER", raising=False)
+    monkeypatch.delenv("INBETWEEN_GMAIL_APP_PASSWORD", raising=False)
 
     from app import config
+    from app.connectors import gmail
     from app.db import session as db_session
 
     config.reset_settings()
     db_session.reset_engine()
+    # Module state, so one test's sign in result would otherwise be the next test's
+    # starting condition.
+    gmail.LAST_CHECK.clear()
     yield d
     config.reset_settings()
     db_session.reset_engine()

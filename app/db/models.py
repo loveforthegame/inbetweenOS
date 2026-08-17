@@ -142,6 +142,11 @@ class Company(Base, Owned):
     careers_url: Mapped[str | None] = mapped_column(Text)
     is_startup: Mapped[bool] = mapped_column(Boolean, default=False)
     curated: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Which source put this company here. NULL is the seed list or a company the user
+    # typed in, and both belong to the `ats` toggle. "yc" came from the Y Combinator feed
+    # and belongs to `startup_feeds`. Without this the two toggles fetch the same boards
+    # twice and the second one honestly reports finding nothing new.
+    via: Mapped[str | None] = mapped_column(String(20))
     logo_key: Mapped[str | None] = mapped_column(String(60))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

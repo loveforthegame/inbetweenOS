@@ -43,8 +43,11 @@ SOURCE_GROUPS: list[dict[str, Any]] = [
     },
     {
         "key": "startup_feeds",
-        "name": "Funded-company + YC feeds",
-        "sub": "fresh startups before they reach aggregators",
+        # It used to say "Funded-company + YC feeds" while re-querying the seed companies
+        # already covered by the ats source. It now reads YC's own hiring list and finds
+        # each company's public board, so the name is what it does.
+        "name": "Y Combinator, hiring now",
+        "sub": "startups on their own boards · the list grows each hunt",
         "logos": ["ycombinator"],
         "default": False,
     },
@@ -144,6 +147,35 @@ def last_hunt_at(db: Session, user_id: str) -> dt.datetime | None:
         .order_by(PipelineRun.started_at.desc(), PipelineRun.id.desc())
     )
     return row.started_at if row else None
+
+
+def gmail_status() -> dict[str, Any]:
+    """Whether the inbox is connected, and what the last real sign in found.
+
+    `connected` means a credential is saved, not that it works. `verified` carries the
+    result of the last actual sign in, for the same reason the brain panel separates found
+    from working: a green light that means "a password exists" is the bug this project
+    already shipped once.
+    """
+    from app.connectors import gmail
+    from app.services import secrets
+
+    connected = gmail.configured()
+    # A verdict belongs to the credential that produced it. Kept after a disconnect, the
+    # last failed sign in would make an empty card read as a broken one.
+    last = dict(gmail.LAST_CHECK) if connected else {}
+
+    return {
+        "connected": connected,
+        "address": secrets.gmail_masked(),
+        "verified": last.get("ok") if last else None,
+        "last_check": last,
+        "window_days": gmail.WINDOW_DAYS,
+        "senders": list(gmail.ALERT_SENDERS),
+        # Where an alert is worth setting up, and where it only repeats the hunt.
+        "best_senders": list(gmail.UNREACHABLE_DIRECTLY),
+        "password_url": "https://myaccount.google.com/apppasswords",
+    }
 
 
 def brain_status() -> dict[str, Any]:

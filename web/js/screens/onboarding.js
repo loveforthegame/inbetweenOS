@@ -423,6 +423,168 @@ export function wireBrainPanel(b, inOnboarding) {
   }
 }
 
+// ------------------------------------------------------------------- gmail alerts
+//
+// Two steps in one card, in this order on purpose. Connecting first and finding an empty
+// inbox reads as a broken app, when the truth is that there was nothing to read. So the
+// card asks for the alerts first, and the confirmation counts what it found rather than
+// turning a light green.
+
+const SENDER_NAMES = {
+  'linkedin.com': 'LinkedIn', 'naukri.com': 'Naukri', 'indeed.com': 'Indeed',
+  'glassdoor.com': 'Glassdoor', 'instahyre.com': 'Instahyre',
+};
+
+const SENDER_ALERT_URL = {
+  'naukri.com': 'https://www.naukri.com/jobalerts',
+  'glassdoor.com': 'https://www.glassdoor.co.in/Job/index.htm',
+  'linkedin.com': 'https://www.linkedin.com/jobs/',
+  'indeed.com': 'https://in.indeed.com/',
+  'instahyre.com': 'https://www.instahyre.com/',
+};
+
+const senderName = (s) => SENDER_NAMES[s] || s;
+
+function andList(items) {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+export function gmailWord(g, last) {
+  if (!g.connected) return 'not connected';
+  if (!last || last.ok === undefined) return 'saved, not tested yet';
+  if (!last.ok) return 'sign in failed';
+  return last.total ? 'working' : 'no alerts yet';
+}
+
+function gmailTone(g, last) {
+  if (!g.connected) return 'plain';
+  if (!last || last.ok === undefined) return 'info';
+  if (!last.ok) return 'warn';
+  return last.total ? 'good' : 'warn';
+}
+
+function gmailLine(g, last) {
+  if (last && last.ok && last.total) {
+    const names = last.senders.map(senderName);
+    return `Working. ${last.total} alert${last.total === 1 ? '' : 's'} from ${andList(names)} in the last ${last.days} days.`;
+  }
+  if (last && last.ok) {
+    return `Signed in, and your inbox has no alert emails yet. Set one up and hunt tomorrow.`;
+  }
+  if (last && last.error) return last.error;
+  if (g.connected) return `Saved for ${g.address}. Test it to see what it can read.`;
+  return 'Reads the job alerts already in your inbox. Read only. It can never send from your account.';
+}
+
+// Step one. Which alerts are worth setting up is not the same question as which boards
+// exist: LinkedIn and Indeed are searched directly, so their alerts mostly repeat the
+// hunt. Naukri and Glassdoor refuse a home machine, so their alert email is the only way
+// in, and that is what this says instead of listing all five evenly.
+function alertsCardHTML(g, last) {
+  const missing = (last && last.ok ? last.missing_best : g.best_senders) || [];
+  const worth = (missing.length ? missing : g.best_senders).map((s) => ({ key: s, name: senderName(s) }));
+  const rest = g.senders.filter((s) => !g.best_senders.includes(s)).map(senderName);
+  return `<div class="brain-card">
+    <b>First, set up job alerts</b>
+    <small>This reads alerts you already get. No alerts, nothing to read.</small>
+    <ol>
+      <li>1. Start with ${andList(worth.map((w) => w.name))}. Those two block us from your
+        machine, so their alert email is the only way in.
+        ${worth.map((w) => `<a class="btn btn-ghost" href="${SENDER_ALERT_URL[w.key]}" target="_blank" rel="noopener">${esc(w.name)}</a>`).join(' ')}</li>
+      <li>2. Search the job you want, then save it as an alert with email turned on.</li>
+      <li>3. ${andList(rest)} work too, but they are already searched directly, so their
+        alerts mostly repeat what you have.</li>
+    </ol>
+    <small>Alerts older than ${g.window_days} days are not read.</small>
+  </div>`;
+}
+
+function connectCardHTML(g) {
+  return `<div class="brain-card">
+    <b>Then connect your inbox</b>
+    <small>Google needs a one time password just for this app. Your normal one will not work.</small>
+    <ol>
+      <li>1. Open the page below and sign in if it asks
+        <a class="btn btn-ghost" href="${g.password_url}" target="_blank" rel="noopener">Get your app password</a></li>
+      <li>2. Name it inbetween, then create it.</li>
+      <li>3. Copy the 16 letters. Spaces are fine, we take them out.</li>
+    </ol>
+    <div class="addbox open">
+      <input type="email" id="gmail-user" placeholder="you@gmail.com" aria-label="Your Gmail address"
+        value="${esc(g.address || '')}">
+      <input type="password" id="gmail-pass" placeholder="The 16 letters" aria-label="Gmail app password">
+      <button class="btn" id="gmail-save">Connect and test</button>
+      <small>Tested before it is saved, and kept on this machine only. It is never in an export.</small>
+    </div>
+    <small>Nothing on that page? Turn on 2-Step Verification first and it appears.
+      <a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener">Turn it on</a></small>
+  </div>`;
+}
+
+export function gmailPanelHTML(g, check, inOnboarding) {
+  const last = check || (g.last_check && g.last_check.ok !== undefined ? g.last_check : null);
+  const done = !!(last && last.ok && last.total);
+  return `<div class="conn-row">
+    <span class="icons">${LOGOS.gmail ? `<img class="lg" src="${LOGOS.gmail}" alt="">` : ''}</span>
+    <div class="t"><b>Gmail alerts</b><small>${esc(gmailLine(g, last))}</small></div>
+    <span class="tag ${gmailTone(g, last)}">${gmailWord(g, last)}</span>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
+    ${g.connected ? `<button class="btn" id="gmail-check">Test it now</button>
+      <span class="tag plain">${esc(g.address)}</span>
+      <button class="btn btn-ghost" id="gmail-drop">Disconnect</button>` : ''}
+  </div>
+  ${done ? '' : `<div class="brain-cards">${alertsCardHTML(g, last)}${connectCardHTML(g)}</div>`}
+  ${!done && inOnboarding ? `<p class="ob-note">Skipping is fine. Everything else hunts without it, and you can connect this later in Settings.</p>` : ''}`;
+}
+
+export function wireGmailPanel(g, inOnboarding, onDone) {
+  const redraw = (out, check) => {
+    const panel = document.getElementById('gmail-panel');
+    if (!panel) return;
+    panel.innerHTML = gmailPanelHTML(out.gmail, check, inOnboarding);
+    wireGmailPanel(out.gmail, inOnboarding, onDone);
+    if (onDone) onDone();
+  };
+
+  const check = document.getElementById('gmail-check');
+  if (check) check.onclick = async () => {
+    check.disabled = true; check.textContent = 'Reading your inbox…';
+    try {
+      const out = await api.post('/api/settings/gmail/check');
+      redraw(out, out.check);
+    } catch (err) {
+      check.disabled = false; check.textContent = 'Test it now';
+      toast(err.message);
+    }
+  };
+
+  const save = document.getElementById('gmail-save');
+  if (save) save.onclick = async () => {
+    const user = document.getElementById('gmail-user').value.trim();
+    const password = document.getElementById('gmail-pass').value;
+    if (!user || !password) { toast('Type your address and the 16 letters.'); return; }
+    save.disabled = true; save.textContent = 'Signing in…';
+    try {
+      const out = await api.put('/api/settings/gmail/key', { user, password });
+      redraw(out, out.check);
+      toast(out.check.total
+        ? `Connected. ${out.check.total} alert${out.check.total === 1 ? '' : 's'} to read.`
+        : 'Connected. No alert emails in there yet.');
+    } catch (err) {
+      save.disabled = false; save.textContent = 'Connect and test';
+      toast(err.message);
+    }
+  };
+
+  const drop = document.getElementById('gmail-drop');
+  if (drop) drop.onclick = async () => {
+    try { redraw(await api.del('/api/settings/gmail/key'), null); }
+    catch (err) { toast(err.message); }
+  };
+}
+
 // --------------------------------------------------------------------------- 2 connections
 //
 // Second, so the brain is connected before the CV read on step 3 needs it.
@@ -437,6 +599,8 @@ async function obConnections() {
     ${inkHeading('Connect the brain.')}
     <p>Claude writes every word this app puts your name on. Then the boards it reads and your inbox, all read only. Switch any of them off now or later.</p>
     <div id="brain-panel">${brainPanelHTML(b, null, true)}</div>
+    <div class="sec" style="margin-top:22px"><span class="sec-h sm">Your inbox</span></div>
+    <div id="gmail-panel">${gmailPanelHTML(s.gmail, null, true)}</div>
     <div class="sec" style="margin-top:22px"><span class="sec-h sm">Where it looks for jobs</span></div>
     ${s.sources.map((src) => `<div class="conn-row">
       <span class="icons">${src.logos.map((l) => (LOGOS[l] ? `<img class="lg" src="${LOGOS[l]}" alt="">` : '')).join('')}</span>
@@ -454,6 +618,7 @@ async function obConnections() {
   });
   wireNav(() => step(obProfile), () => step(obKB));
   wireBrainPanel(b, true);
+  wireGmailPanel(s.gmail, true);
   // A backend was found, so ask it to say hello without making anyone press a button.
   // Most people who already have Claude Code never read the rest of this panel.
   if (b.active && b.verified !== true) runBrainCheck(true);

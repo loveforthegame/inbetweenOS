@@ -11,29 +11,112 @@ drafts the words, and tracks the whole pipeline.
 
 **It never sends anything. You press every send.**
 
+> ### For a job hunt in India
+>
+> Right now this only works properly if you are looking for work in India, or remote from
+> India. The filters, the cities, and the pay reading are all built around that: a job in
+> Berlin is rejected at the door with the reason "not remote from India".
+>
+> That is the product today, not a bug. **Other regions are coming.** The plan is a region
+> pack holding the cities, the currency and the boards, with India as one of several. Until
+> that lands, installing this outside India gives you an empty queue.
+
+## What you need
+
+Two things. That is the whole list.
+
+| | |
+|---|---|
+| **Python 3.11 or newer** | the language this is written in |
+| **A browser** | the one you already use |
+
+No Docker. No Node. No database to set up. No account with anyone. No API key needed to
+run it. About 200MB of disk, or 500MB if you later add the search-by-meaning model.
+
+Works on macOS (Apple Silicon and Intel), Windows 10 and 11, and Linux.
+
 ## Run it
 
+### Step 1: check you have Python
+
+Open a terminal and type this:
+
 ```
-uvx inbetween
+python3 --version
 ```
 
-Or, from a clone:
+On Windows, try `python --version` instead. If you see `3.11` or higher, skip to step 2.
+
+If you see nothing, an error, or a number below 3.11, install Python:
+
+- **Windows:** get it from [python.org/downloads](https://www.python.org/downloads/). During
+  setup, tick **Add python.exe to PATH**. That tick box is the one people miss, and without
+  it your terminal will not find Python afterwards.
+- **macOS:** get it from [python.org/downloads](https://www.python.org/downloads/), or run
+  `brew install python@3.12` if you use Homebrew.
+- **Linux:** `sudo apt install python3 python3-venv git` on Ubuntu or Debian. The
+  `python3-venv` part matters, and it is a separate package on those systems.
+
+### Step 2: get the code
+
+```
+git clone https://github.com/loveforthegame/inbetweenOS
+cd inbetweenOS
+```
+
+No Git? Either install it from [git-scm.com](https://git-scm.com/downloads), or click the
+green **Code** button at the top of this page, choose **Download ZIP**, unzip it, and open a
+terminal in the folder you unzipped.
+
+### Step 3: start it
+
+Pick the line for your machine:
 
 ```
 ./run.sh        # macOS, Linux
-run.cmd         # Windows
-./run.ps1       # Windows PowerShell
+run.cmd         # Windows, Command Prompt
+./run.ps1       # Windows, PowerShell
 ```
 
-The app starts on a local port and opens your browser. No Docker, no Node, no database
-server, no account, no API key required.
+On macOS or Linux, if it says permission denied, run `chmod +x run.sh` once and try again.
 
-| Platform | Status |
+**The first time takes two or three minutes.** It builds itself a private folder of
+dependencies and says `Setting up a virtual environment. This happens once.` while it does.
+Every start after that is a few seconds.
+
+When it is ready it prints this and opens your browser by itself:
+
+```
+inbetween_ is running at http://127.0.0.1:8765/
+Everything lives in C:\Users\you\.inbetween. Back it up by copying that folder.
+```
+
+Trust the address it prints rather than one you remember. If port 8765 is busy it quietly
+moves to the next free one and tells you which.
+
+### Stopping and starting again
+
+Press **Ctrl+C** in the terminal to stop it. To start it again, run the same one line from
+step 3. Nothing is lost when it stops.
+
+### If something goes wrong
+
+| What you see | What to do |
 |---|---|
-| macOS (Apple Silicon and Intel) | supported |
-| Windows 10 / 11 | supported |
-| Linux | supported |
-| Needs | Python 3.11+, a browser, ~500MB disk if you install the embedding model |
+| `python: command not found` | Python is not installed, or not on your PATH. Redo step 1, and on Windows tick **Add python.exe to PATH**. |
+| `No module named venv` | On Ubuntu or Debian, run `sudo apt install python3-venv`. |
+| `permission denied: ./run.sh` | Run `chmod +x run.sh` once. |
+| The browser does not open | Open the address it printed by hand, usually `http://127.0.0.1:8765` |
+| The page looks stale after an update | Hard reload. Ctrl+Shift+R, or Cmd+Shift+R on a Mac. |
+| A source shows amber, not green | That is on purpose. It means the board refused or answered only partly, and the row says which. |
+
+Still stuck? [Open an issue](https://github.com/loveforthegame/inbetweenOS/issues) and paste
+what the terminal said. Never paste an app password or an API key into an issue.
+
+### There is no one line install yet
+
+This is not on PyPI. There **is** a package called `inbetween` on PyPI, written by somebody
+else and unrelated to this. Do not install it expecting this app.
 
 ## The eight rules this app is built on
 
@@ -72,13 +155,20 @@ An API key is not required. The app picks whichever credential exists:
 
 ## Optional extras
 
+Both are optional and both can be added later. Run these from inside the folder you cloned:
+
 ```
-pip install 'inbetween[embeddings]'    # search by meaning, local, ~130MB once
-pip install 'inbetween[aggregators]'   # Naukri, Indeed, Glassdoor via JobSpy
+pip install -e ".[embeddings]"     # search by meaning, runs locally, ~130MB once
+pip install -e ".[aggregators]"    # Naukri, Indeed, Glassdoor, LinkedIn via JobSpy
 ```
 
-Search by meaning needs the first one. Without it, the app says so rather than
-substituting keyword matching and calling it meaning.
+If you have [uv](https://docs.astral.sh/uv/), `uv pip install -e ".[embeddings,aggregators]"`
+does both. You do not need uv. The run scripts use it when it is there and fall back to
+plain Python when it is not.
+
+Search by meaning needs the first one. Without it, the app says so rather than substituting
+keyword matching and calling it meaning. Without the second, those four boards are off and
+the sources panel says they are off.
 
 ### Why local is an advantage here, not a limitation
 
@@ -88,18 +178,84 @@ connection, running software on their own laptop.
 
 ## Gmail alerts, read only
 
-Optional, off by default. Set `INBETWEEN_GMAIL_USER` and
-`INBETWEEN_GMAIL_APP_PASSWORD` (a Google app password, not your account password). The
-connector imports `imaplib` and never `smtplib`, opens the mailbox read-only, and only
-ever issues SELECT, SEARCH and FETCH. A test asserts that by reading the file.
+Optional, off by default. Connect it in Settings, under Your inbox: your Gmail address
+and a Google app password, which is a 16 letter password Google gives you for one
+program. Your real password keeps working everywhere else, and deleting the app password
+cuts off only this app. It needs 2-Step Verification switched on, because that is where
+Google keeps the page. Spaces in what you paste are removed for you.
+
+It signs in for real before it saves, puts back the password that was working if the new
+one fails, and tells you how many alerts it can actually read rather than turning a light
+green. Signing in to an inbox with no job alerts finds nothing, and that is reported as
+what it is instead of as a failure.
+
+Two of the five senders it reads, Naukri and Glassdoor, refuse to be searched directly
+from a home machine, so their alert email is the only way in. LinkedIn and Indeed are
+already searched directly, so their alerts mostly repeat what you have.
+
+The connector imports `imaplib` and never `smtplib`, opens the mailbox read-only, and
+only ever issues SELECT, SEARCH and FETCH. A test asserts that by reading the file with
+an abstract syntax tree. The environment variables `INBETWEEN_GMAIL_USER` and
+`INBETWEEN_GMAIL_APP_PASSWORD` still work and still win over what is saved, for anyone
+who would rather not store it.
+
+## Y Combinator, hiring now
+
+Optional, off by default. YC publishes which of its companies say they are hiring, but not
+what the jobs are, and their own job site refuses anything that is not a browser. So this
+reads that list, then finds each company's own public job board with the same code the "add
+a company by name" box uses, and reads the real postings from there.
+
+The list is one request, cached for a day in your own folder. Ten new companies are checked
+for a board each hunt, in parallel, and the run says how many are still unchecked. A company
+with no readable board is remembered so its probe is never spent twice.
+
+Worth knowing: mid-size Indian startups mostly do not use the American hiring software this
+can read, so most of what this source finds is US or remote. Indian companies are still
+checked first. Nothing is excluded on location here, because every job still faces the same
+door as everything else.
 
 ## Development
 
+Install the test tools once:
+
 ```
-uv run pytest              # the suite, including the eight hard-rule checks
-uv run python -m app       # run it
+pip install -e ".[dev]"
 ```
+
+Then all four of these have to pass, or the change is not done:
+
+```
+python -m pytest                      # the suite, including the eight hard-rule checks
+python checks/build_guards.py         # six colours, zero em dashes, the screen set
+python checks/js_modules.py           # every import resolves, every module parses
+python checks/logo_integrity.py       # no asset was corrupted in a port
+```
+
+That is 410 tests in about a minute. Three of them skip if you have not installed the
+embeddings extra, and they say so when they skip.
+
+The same four run on every push and pull request, on Ubuntu and Windows, on Python 3.11 and
+3.13. See `.github/workflows/ci.yml`.
+
+Start the app while working on it with `python -m app`, or any of the `run.*` scripts.
+
+## Contributing
+
+`CONTRIBUTING.md` has how to run it, the four checks that have to pass, and the rules
+that get a pull request turned down. `CODE_OF_CONDUCT.md` is short. For anything that
+could leak a stored secret or reach a connected account, read `SECURITY.md` and do not
+open a public issue.
 
 ## Licence
 
-MIT.
+MIT. The full text is in `LICENSE`, copyright 2026 Abhinav Dudhagawali. Use it, change
+it, ship it, sell it. Keep the notice.
+
+Two functions are ported from [career-ops](https://github.com/santifer/career-ops) by
+Santiago Fernandez de Valderrama, also MIT, and each file carries its copyright header.
+`NOTICE` names them, and `BORROWED.md` records what was taken, what was deliberately
+written from scratch instead, and why.
+
+One dependency is not MIT or BSD: `fpdf2` is LGPL 3.0. It is used as a library and not
+modified, which LGPL allows.

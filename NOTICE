@@ -1,0 +1,39 @@
+inbetween_
+Copyright (c) 2026 Abhinav Dudhagawali
+Licensed under the MIT License. See LICENSE.
+
+This product includes work from other people. MIT lets us use it and asks that the
+notice travels with it, so here it is. `BORROWED.md` has the detail: what was taken,
+from where, and what was written from scratch instead.
+
+--------------------------------------------------------------------------------
+career-ops
+https://github.com/santifer/career-ops
+
+MIT License, Copyright (c) 2026 Santiago Fernandez de Valderrama
+
+Two functions are ported from it and rewritten in Python:
+
+  app/services/verify.py        from verify-cv-facts.mjs
+  app/services/applications.py  status normalisation, from normalize-statuses.mjs
+                                and the dedupe idea from dedup-tracker.mjs
+
+Each file repeats this notice in its own header, so the attribution survives someone
+copying one file out.
+
+--------------------------------------------------------------------------------
+Y Combinator company directory
+https://github.com/yc-oss/api
+
+An open mirror of Y Combinator's public company directory, read as JSON. Used by
+`app/connectors/yc.py` to find funded companies that are currently hiring. No company
+data from it is redistributed by this project: it is read at run time on your machine
+and cached in your own folder.
+
+--------------------------------------------------------------------------------
+Python dependencies keep their own licences, which pip records alongside each package.
+One is worth naming because it is not MIT or BSD:
+
+  fpdf2   LGPL 3.0   used as a library and not modified, which LGPL allows. It would
+                     only need thought if this app were ever shipped as one bundled
+                     binary. See OPEN_DECISIONS.md.

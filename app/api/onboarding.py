@@ -28,6 +28,7 @@ def state(db: Session = Depends(db_session), user: str = Depends(current_user)):
         "has_chips": len(preferences.list_chips(db, user)) > 0,
         "has_hunted": hunted,
         "brain": settings_svc.brain_status(),
+        "gmail": settings_svc.gmail_status(),
         "sources": settings_svc.source_status(db, user),
     }
 

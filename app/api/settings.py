@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user, db_session
-from app.schemas import ApiKeyIn, CompanyIn, DailyIn, ToggleIn
+from app.schemas import ApiKeyIn, CompanyIn, DailyIn, GmailKeyIn, ToggleIn
 from app.services import hunt, retention, scheduler, settings_svc as svc
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -26,6 +26,7 @@ def read(db: Session = Depends(db_session), user: str = Depends(current_user)):
             "last_run": schedule.last_run_at.isoformat() if schedule.last_run_at else None,
         },
         "brain": svc.brain_status(),
+        "gmail": svc.gmail_status(),
         "companies": retention.company_summary(db, user),
         "storage": retention.storage_summary(db, user),
     }
@@ -74,6 +75,55 @@ def remove_key():
 
     removed = secrets.clear_api_key()
     return {"brain": svc.brain_status(), "removed": removed}
+
+
+@router.post("/gmail/check")
+def gmail_check():
+    """One real sign in to Gmail. The only thing that may turn this badge green."""
+    from app.connectors import gmail
+
+    result = gmail.check()
+    return {"gmail": svc.gmail_status(), "check": result}
+
+
+@router.put("/gmail/key")
+def save_gmail(body: GmailKeyIn):
+    """Save an address and app password, but only if they actually sign in.
+
+    Same shape as the Claude key above, for the same reason. A saved password that is
+    refused on the first hunt is worse than none, because the screen says connected and the
+    hunt quietly loses two boards.
+    """
+    from app.connectors import gmail
+    from app.services import secrets
+
+    user = (body.user or "").strip()
+    password = secrets.normalise_app_password(body.password)
+    if not user or not password:
+        raise HTTPException(status_code=422, detail="Type your Gmail address and the 16 letter password.")
+
+    previous_user, previous_password = secrets.get_gmail()
+    secrets.set_gmail(user, password)
+    result = gmail.check()
+    if not result["ok"]:
+        # Put back whatever worked before. A failed paste must not cost someone the
+        # connection they already had.
+        if previous_user and previous_password:
+            secrets.set_gmail(previous_user, previous_password)
+        else:
+            secrets.clear_gmail()
+        raise HTTPException(status_code=422, detail=result["error"])
+    return {"gmail": svc.gmail_status(), "check": result}
+
+
+@router.delete("/gmail/key")
+def remove_gmail():
+    from app.connectors import gmail
+    from app.services import secrets
+
+    removed = secrets.clear_gmail()
+    gmail.LAST_CHECK.clear()
+    return {"gmail": svc.gmail_status(), "removed": removed}
 
 
 @router.patch("/sources")
