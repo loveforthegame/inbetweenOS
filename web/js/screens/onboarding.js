@@ -789,7 +789,11 @@ async function obScan() {
   document.getElementById('ob-back').onclick = () => step(obGoal);
   // The rows are painted by the hunt's own progress, so "reading now" means that board
   // is being read now. It used to be a timer that turned every row on after 220ms.
-  const stopLive = live.length ? startHuntLive() : () => {};
+  const stage = live.length ? startHuntLive() : null;
+  const stopLive = () => { if (stage) stage.stop(); };
+  // The clip loads before the hunt's own request goes out. While that request is in
+  // flight the browser will not finish loading it, and the frame stays empty.
+  if (stage) await stage.ready;
 
   let result;
   try {

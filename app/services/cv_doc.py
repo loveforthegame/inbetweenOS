@@ -68,6 +68,133 @@ def kind_of(name: str) -> str:
     return "other"
 
 
+# The model answers in its own vocabulary. Asked for `name` it sent `heading`, asked for
+# `kind` it sent `type`, and the first real CV came back with every section dropped
+# because nothing matched the key we looked for. Build log, section 5: read whichever key
+# arrived, and never let a zero result be silent.
+NAME_KEYS = ("name", "heading", "title", "section", "header")
+KIND_KEYS = ("kind", "type", "category")
+LINE_KEYS = ("lines", "content", "items", "bullets", "points", "text", "achievements")
+ENTRY_KEYS = ("entries", "jobs", "roles", "positions", "items")
+ORG_KEYS = ("org", "company", "employer", "organisation", "organization", "client")
+ROLE_KEYS = ("role", "title", "position", "job_title", "designation")
+DATE_KEYS = ("dates", "date", "period", "duration", "when", "timeline")
+PLACE_KEYS = ("location", "place", "city", "where")
+
+
+def _pick(row: dict[str, Any], keys: tuple[str, ...]) -> Any:
+    for k in keys:
+        if row.get(k) not in (None, "", [], {}):
+            return row[k]
+    return None
+
+
+def _as_lines(value: Any) -> list[str]:
+    """A list of lines, whatever shape it arrived in.
+
+    Models answer `lines` with a list, and just as often with one paragraph, or with a
+    list of objects carrying the line inside. All three become lines here rather than
+    being dropped as unreadable.
+    """
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [l.strip() for l in re.split(r"[\r\n]+|(?<=[.!?]) (?=[A-Z])", value) if l.strip()]
+    out: list[str] = []
+    for item in value if isinstance(value, list) else [value]:
+        if isinstance(item, str):
+            out.append(item.strip())
+        elif isinstance(item, dict):
+            inner = _pick(item, ("text", "line", "bullet", "content", "description"))
+            if isinstance(inner, str):
+                out.append(inner.strip())
+    return [l for l in out if l]
+
+
+def _is_entry(value: Any) -> bool:
+    """A job, rather than a line. It has a company, a title or a date range on it."""
+    if not isinstance(value, dict):
+        return False
+    return any(_pick(value, keys) for keys in (ORG_KEYS, ROLE_KEYS, DATE_KEYS))
+
+
+def _flatten(value: Any, skip: tuple[str, ...] = ()) -> list[str]:
+    """Every line hiding in whatever the model sent, in the order it sent them.
+
+    Written wide on purpose. The keys are the model's choice and it will not use ours:
+    one CV came back with `paragraph`, `labelled_list` and `grouped_list` as its own
+    invented shapes. Everything found here still has to appear in the person's file
+    before it reaches the page, so being generous costs nothing and being strict costs
+    the section.
+    """
+    out: list[str] = []
+    if value is None:
+        return out
+    if isinstance(value, str):
+        return _as_lines(value)
+    if isinstance(value, (int, float)):
+        return [str(value)]
+    if isinstance(value, list):
+        for item in value:
+            out.extend(_flatten(item, skip))
+        return out
+    if isinstance(value, dict):
+        scalars: list[str] = []
+        nested: list[str] = []
+        for key, item in value.items():
+            if key in skip:
+                continue
+            (scalars if isinstance(item, (str, int, float)) else nested).extend(
+                _flatten(item, skip)
+            )
+        # A labelled item, "Brand strategy" plus its detail, is one line on the page.
+        # Only its own words are joined: a list under this dict is a list of lines, and
+        # gluing those together would hide an invented one inside a true one.
+        joined = ", ".join(scalars)
+        head = [joined] if len(scalars) > 1 and len(joined) <= 200 else scalars
+        return head + nested
+    return out
+
+
+def normalise(structure: dict[str, Any]) -> dict[str, Any]:
+    """One shape, whatever words the model used for its keys."""
+    sections = structure.get("sections") if isinstance(structure, dict) else structure
+    if isinstance(sections, dict):
+        sections = list(sections.values())
+    out: list[dict[str, Any]] = []
+    for section in sections or []:
+        if not isinstance(section, dict):
+            continue
+        entries: list[dict[str, Any]] = []
+        lines: list[str] = []
+        used: set[str] = set(NAME_KEYS) | set(KIND_KEYS)
+        for key, value in section.items():
+            if key in used:
+                continue
+            items = value if isinstance(value, list) else [value]
+            if any(_is_entry(i) for i in items):
+                for entry in items:
+                    if not _is_entry(entry):
+                        lines.extend(_flatten(entry))
+                        continue
+                    entries.append({
+                        "org": str(_pick(entry, ORG_KEYS) or "").strip(),
+                        "role": str(_pick(entry, ROLE_KEYS) or "").strip(),
+                        "dates": str(_pick(entry, DATE_KEYS) or "").strip(),
+                        "location": str(_pick(entry, PLACE_KEYS) or "").strip(),
+                        "lines": _flatten(entry, skip=ORG_KEYS + ROLE_KEYS + DATE_KEYS + PLACE_KEYS),
+                    })
+            else:
+                lines.extend(_flatten(value))
+        out.append({
+            "name": str(_pick(section, NAME_KEYS) or "").strip(),
+            "kind": str(_pick(section, KIND_KEYS) or "").strip().lower(),
+            "lines": lines,
+            "entries": entries,
+        })
+    return {"sections": out}
+
+
 def verify(structure: dict[str, Any], raw_text: str) -> tuple[dict[str, Any], int]:
     """Keep only what is really in the file. Returns (structure, how many strings went).
 
@@ -76,7 +203,7 @@ def verify(structure: dict[str, Any], raw_text: str) -> tuple[dict[str, Any], in
     haystack = _norm(raw_text)
     dropped = 0
     out: list[dict[str, Any]] = []
-    for section in (structure.get("sections") or [])[:MAX_SECTIONS]:
+    for section in (normalise(structure).get("sections") or [])[:MAX_SECTIONS]:
         if not isinstance(section, dict):
             continue
         name = str(section.get("name") or "").strip()
@@ -86,6 +213,13 @@ def verify(structure: dict[str, Any], raw_text: str) -> tuple[dict[str, Any], in
         kind = str(section.get("kind") or "").strip().lower()
         if kind not in cv_structure.KINDS:
             kind = kind_of(name)
+        # A section holding jobs IS experience, whatever it is called. "Selected client
+        # engagements" is where a freelancer's work lives, and calling it "other" would
+        # have left every one of those jobs unwritten.
+        if kind != "experience" and any(
+            (e.get("org") or e.get("role")) for e in section.get("entries") or []
+        ):
+            kind = "experience"
         lines, gone = _keep_lines(section.get("lines"), haystack)
         dropped += gone
         entries: list[dict[str, Any]] = []
@@ -171,16 +305,25 @@ def ensure(db: Session, tpl: ResumeTemplate | None) -> dict[str, Any]:
     if stored.get("sections"):
         return stored
     text = tpl.raw_text or ""
+    verified: dict[str, Any] = {"sections": []}
     try:
         read = cv_structure.read(text)
         verified, dropped = verify(read, text)
         verified["source"] = "read from your file"
         verified["dropped"] = dropped
         verified["model"] = read.get("model")
-    except (client.LLMUnavailable, ValueError):
-        verified = from_headings(text, list(tpl.section_order or []))
-        verified["source"] = "split by the headings in your file"
-        verified["dropped"] = 0
+    except (client.LLMUnavailable, ValueError) as exc:
+        verified["note"] = str(exc)[:200]
+    if not verified.get("sections"):
+        # Nothing survived, or nothing was read. Their file still has headings in it, so
+        # the page is split by those rather than left empty. A read that kept nothing is
+        # not allowed to end as a CV with no sections and no explanation.
+        fallback = from_headings(text, list(tpl.section_order or []))
+        fallback["source"] = "split by the headings in your file"
+        fallback["dropped"] = verified.get("dropped", 0)
+        if verified.get("note"):
+            fallback["note"] = verified["note"]
+        verified = fallback
     tpl.structure = verified
     db.flush()
     return verified

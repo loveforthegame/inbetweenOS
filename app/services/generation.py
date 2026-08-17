@@ -62,6 +62,54 @@ def ats_check(db: Session, user_id: str) -> dict[str, Any]:
     return {**assessed, "has_template": True}
 
 
+# Words a line must not end on once it has been cut. "client.shorten" cuts at the last
+# space and adds a full stop, which put "and B2B companies, including a." on a real CV.
+_HANGING = frozenset(
+    """and or with for to in on at by from of a an the including plus as into across
+    while when that which their its our""".split()
+)
+
+
+def _trim_bullet(text: str) -> str:
+    """One line, inside the limit, ending on a whole clause.
+
+    The limit is here rather than in the prompt: a prompt asking for 180 characters is a
+    request, and this one came back at 300 more than once.
+    """
+    line = client.plain(text).strip()
+    if len(line) <= MAX_BULLET_CHARS:
+        return line
+    cut = line[:MAX_BULLET_CHARS]
+    for sep in (". ", "; ", ", "):
+        i = cut.rfind(sep)
+        if i > MAX_BULLET_CHARS * 0.5:
+            cut = cut[:i]
+            break
+    else:
+        cut = cut.rsplit(" ", 1)[0]
+    words = cut.rstrip(" ,;:.").split()
+    while words and words[-1].lower() in _HANGING:
+        words.pop()
+    return " ".join(words)
+
+
+# A line of a CV, not a label off one. A real CV carries tags next to a job, "Luxury",
+# "Brand Narrative", and printing those as bullets under the company reads like a broken
+# import. Six words is the shortest thing anybody writes as a bullet.
+MIN_OWN_WORDS = 6
+
+
+def _own_lines(entry: dict[str, Any]) -> list[str]:
+    """The person's own lines for a job, worth printing as bullets."""
+    lines = [str(l).strip() for l in (entry.get("lines") or []) if str(l).strip()]
+    sentences = [l for l in lines if len(l.split()) >= MIN_OWN_WORDS]
+    if sentences:
+        return sentences[: BULLETS_PER_ENTRY + 1]
+    # Nothing sentence shaped. The two longest are better than nothing and better than
+    # every tag on the row.
+    return sorted(lines, key=len, reverse=True)[:2]
+
+
 def _tailor_entries(
     job: Job, entries: list[dict[str, Any]], chunks: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str | None, list[str]]:
@@ -108,7 +156,7 @@ def _tailor_entries(
         for text in results.get(idx, []):
             # The limit is code. The prompt asks for 180 characters and a prompt is a
             # request, so the line is cut to the last sentence that fits.
-            line = client.shorten(text, MAX_BULLET_CHARS)
+            line = _trim_bullet(text)
             if own and not verify.overlaps(line, own):
                 # Written under the wrong employer. The model was told which job this
                 # is, and this is the check that it stayed there.
@@ -133,7 +181,7 @@ def _tailor_entries(
     for idx, entry in enumerate(entries):
         if idx in covered:
             continue
-        for line in (entry.get("lines") or [])[:BULLETS_PER_ENTRY + 1]:
+        for line in _own_lines(entry):
             accepted.append({
                 "text": line, "entry": idx, "verified": None, "kind": "yours",
                 "traces_to": "your own CV, unchanged",
@@ -173,7 +221,7 @@ def generate_cv(db: Session, user_id: str, job_id: int, *, layout: str = "mirror
         drafted = ai_cv.write_bullets(
             job_title=job.title, company=job.company_name, description=job.description, chunks=chunks
         )
-        bullets = [client.shorten(b, MAX_BULLET_CHARS) for b in drafted["bullets"]]
+        bullets = [_trim_bullet(b) for b in drafted["bullets"]]
         accepted, rejected = verify.verify_all(bullets, chunks)
         for b in accepted:
             b["kind"] = "tailored"

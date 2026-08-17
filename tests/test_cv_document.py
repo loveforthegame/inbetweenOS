@@ -90,6 +90,61 @@ class TestNothingReachesThePageThatIsNotInTheFile:
         assert dropped >= 1
 
 
+class TestTheModelAnswersInItsOwnWords:
+    """It was asked for name, kind and lines. The first real CV came back with heading,
+    type, paragraph, labelled_list and grouped_list, and every section was thrown away."""
+
+    def test_a_section_survives_whatever_the_keys_are_called(self):
+        read = {"sections": [
+            {"heading": "SUMMARY", "type": "paragraph",
+             "content": "Brand and content lead with ten years across consumer and enterprise."},
+        ]}
+        out, dropped = cv_doc.verify(read, CV_TEXT)
+        assert dropped == 0
+        assert out["sections"][0]["name"] == "SUMMARY"
+        assert out["sections"][0]["kind"] == "summary"
+        assert out["sections"][0]["lines"]
+
+    def test_a_section_full_of_jobs_is_experience_whatever_it_is_called(self):
+        """Where a freelancer's work lives. Called "other" it would never be rewritten."""
+        text = CV_TEXT.replace("EXPERIENCE", "SELECTED CLIENT ENGAGEMENTS")
+        read = {"sections": [
+            {"heading": "SELECTED CLIENT ENGAGEMENTS", "type": "engagements", "items": [
+                {"client": "IGC", "work": ["Built the brand narrative, values and long term vision."]},
+            ]},
+        ]}
+        out, _ = cv_doc.verify(read, text)
+        assert out["sections"][0]["kind"] == "experience"
+        assert cv_doc.experience(out)[0]["org"] == "IGC"
+
+    def test_a_labelled_item_becomes_one_line(self):
+        read = {"sections": [
+            {"heading": "SKILLS", "items": [
+                {"label": "Brand strategy", "detail": "content design, editorial, campaign planning"},
+            ]},
+        ]}
+        out, dropped = cv_doc.verify(read, CV_TEXT)
+        assert out["sections"][0]["lines"] == [
+            "Brand strategy, content design, editorial, campaign planning"]
+        assert dropped == 0
+
+    def test_a_list_of_lines_is_never_glued_into_one(self):
+        """Gluing them would carry an invented line into the file check on the back of a
+        true one, which is the whole thing this file exists to stop."""
+        read = {"sections": [
+            {"heading": "EXPERIENCE", "roles": [
+                {"company": "IGC", "title": "Head of Brand", "bullets": [
+                    "Built the brand narrative, values and long term vision.",
+                    "Grew revenue by 30 percent in the first year.",
+                ]},
+            ]},
+        ]}
+        out, dropped = cv_doc.verify(read, CV_TEXT)
+        kept = cv_doc.experience(out)[0]["lines"]
+        assert dropped == 1
+        assert all("revenue" not in line for line in kept)
+
+
 class TestNoModelIsStillACv:
     def test_the_file_is_split_by_its_own_headings(self):
         out = cv_doc.from_headings(CV_TEXT, ["SUMMARY", "EXPERIENCE", "EDUCATION", "SKILLS"])
@@ -174,6 +229,29 @@ class TestWritingPerEmployer:
         accepted, rejected, model, errors = generation._tailor_entries(self._job(), entries, self.CHUNKS)
         for line in accepted:
             assert len(line["text"]) <= generation.MAX_BULLET_CHARS
+
+    def test_a_cut_line_never_ends_on_a_dangling_word(self):
+        """A real CV printed "and B2B companies, including a." because the cut fell
+        mid-clause and a full stop was pasted on the end."""
+        from app.services import generation
+
+        long_line = (
+            "Ran several client accounts at the same time as the only strategist, from "
+            "first pitch through delivery and growth, for founder-led brands, startups, "
+            "and B2B companies, including a household name in payments"
+        )
+        out = generation._trim_bullet(long_line)
+        assert len(out) <= generation.MAX_BULLET_CHARS
+        assert out.split()[-1].lower() not in generation._HANGING
+        assert not out.endswith(".")
+
+    def test_the_kept_lines_are_lines_not_labels(self):
+        from app.services import generation
+
+        entry = {"lines": ["Luxury", "Brand Narrative",
+                           "Built the identity, narrative and tone of voice from scratch."]}
+        assert generation._own_lines(entry) == [
+            "Built the identity, narrative and tone of voice from scratch."]
 
     def test_a_job_the_rewrite_missed_keeps_their_own_words(self, monkeypatch):
         from app.ai import client

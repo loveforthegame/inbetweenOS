@@ -223,7 +223,11 @@ async function runHunt() {
         <span class="st">queued</span>
       </div>`).join('') : '');
   }
-  const stopLive = queue ? startHuntLive() : () => {};
+  const live = queue ? startHuntLive() : null;
+  // The clip gets to load before the hunt's own request goes out. While that request is
+  // in flight the browser will not finish loading it, so this order is the whole
+  // difference between a coffee playing and a blank frame.
+  if (live) await live.ready;
   try {
     const result = await api.post('/api/hunt');
     const stopped = result.stopped ? ` Stopped early, ${result.stopped}.` : '';
@@ -234,7 +238,7 @@ async function runHunt() {
     const retry = document.getElementById('hunt-retry');
     if (retry) retry.onclick = runHunt;
   } finally {
-    stopLive();
+    if (live) live.stop();
     if (btn) { btn.disabled = false; btn.textContent = 'Hunt now'; }
   }
 }

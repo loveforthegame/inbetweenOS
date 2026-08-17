@@ -52,7 +52,8 @@ Rules you may not break:
   Never invent a number, a percentage, a client, a date, or a tool.
 - Keep their facts and change the emphasis. Lead with the part this role cares about.
 - Start with a verb in the past tense. "Built", "Ran", "Cut".
-- One sentence per line. Under 180 characters, which is about 25 words.
+- One finished sentence per line, under 150 characters, which is about 22 words. If the
+  thought does not fit, say less. Never stop a line mid-phrase to make it fit.
 - No adjectives doing the work of evidence. "Shipped X used by Y" beats "spearheaded".
 - The method is a fact too. If their line does not say how, do not say how.
 - If this job has nothing to offer this role, return an empty list. A short honest CV

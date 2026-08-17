@@ -47,7 +47,9 @@ const PHASES = {
 function rowState(row) {
   if (!row) return 'queued';
   if (row.state === 'scanning') {
-    if (row.searches) return `reading, search ${row.searches_done || 0} of ${row.searches}`;
+    // How many of its searches have come back, not which one is "current": three are in
+    // flight at once, so a single current number would be a fib.
+    if (row.searches) return `reading, ${row.searches_done || 0} of ${row.searches} searches back`;
     return 'reading now';
   }
   if (row.state === 'stopped') return 'not started';
@@ -76,26 +78,41 @@ function paintRow(el, row) {
   if (row && row.note) st.title = row.note;
 }
 
+// How long the clip gets to load before the hunt starts anyway. Measured on this
+// machine: 60 to 110 milliseconds when the page is not waiting on anything else.
+const VIDEO_WAIT_MS = 2500;
+
 /**
- * Start the live view. Returns a function that stops the polling.
- * `onStopped` is called once the user's stop request has been accepted.
+ * Start the live view. Returns { stop, ready }.
+ *
+ * `ready` is why this is not fire and forget. The hunt is one long request, and while
+ * it is in flight Chrome will not finish loading the clip: the same file that takes 60
+ * milliseconds on an idle page never reached playable in four minutes with the hunt
+ * running. So the caller waits for this before it posts, and the clip is already
+ * playing when the wait begins. `ready` also resolves on error, on reduced motion, and
+ * on the timeout, so a missing file delays the hunt by two and a half seconds at most.
  */
 export function startHuntLive({ onStopped } = {}) {
   const box = document.getElementById('coffee');
   const video = document.getElementById('coffee-vid');
   // Same honesty as the welcome reel: the clip only takes over once the file can
   // really play, and a missing or unplayable file leaves the words behind, not a hole.
-  if (video) {
-    if (rm) {
+  const ready = new Promise((resolve) => {
+    if (!video) { resolve(); return; }
+    if (rm) { video.remove(); resolve(); return; }
+    const timer = setTimeout(resolve, VIDEO_WAIT_MS);
+    video.addEventListener('canplaythrough', () => {
+      clearTimeout(timer);
+      if (box) box.classList.add('live');
+      video.play().catch(() => {});
+      resolve();
+    }, { once: true });
+    video.addEventListener('error', () => {
+      clearTimeout(timer);
       video.remove();
-    } else {
-      video.addEventListener('canplaythrough', () => {
-        if (box) box.classList.add('live');
-        video.play().catch(() => {});
-      }, { once: true });
-      video.addEventListener('error', () => video.remove(), { once: true });
-    }
-  }
+      resolve();
+    }, { once: true });
+  });
 
   const stopBtn = document.getElementById('hunt-stop');
   if (stopBtn) {
@@ -139,10 +156,15 @@ export function startHuntLive({ onStopped } = {}) {
       await new Promise((r) => setTimeout(r, 1000));
     }
   };
-  poll();
+  // Polling waits for the clip too. One short request a second is not what stalled it,
+  // but the file has one job here and it gets a clear road.
+  ready.then(poll);
 
-  return () => {
-    alive = false;
-    clearInterval(tick);
+  return {
+    ready,
+    stop() {
+      alive = false;
+      clearInterval(tick);
+    },
   };
 }
