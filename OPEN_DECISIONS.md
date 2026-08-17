@@ -8,15 +8,9 @@ Kept separate so nothing here gets silently assumed during the build. Anything n
 
 ## A. Still open
 
-**Nothing here blocks starting B1.** Two minor items, both with a default already chosen so the build does not stall waiting.
+**One item, with a default already chosen so nothing stalls waiting.**
 
-### A1. Feedback controls on AI-assisted content — decide by B5
-
-Thumbs up and down on resume bullets, the coaching card, and the opener. Deferred in round 2 as a new feature rather than a redesign, and still deferred. It adds a data field the contract does not have.
-
-**Default if unanswered:** not in v1. Revisit once real generated CVs exist and you can tell whether the signal would be useful.
-
-### A2. `fpdf2` licence — decide at packaging, not before
+### A1. `fpdf2` licence, decide at packaging, not before
 
 LGPL 3.0. Fine imported as a library, which is what we do. Only carries obligations if you ship a bundled single-file binary.
 
@@ -39,6 +33,7 @@ LGPL 3.0. Fine imported as a library, which is what we do. Only carries obligati
 
 | Question | Answer | When |
 |---|---|---|
+| Thumbs up and down on AI written content | **Cut. Not in v1, not deferred, out of scope.** It was carried as open through three rounds and never wanted. It adds a data field the contract does not have. Raise it again as a new feature if a real need turns up. | 2026-08-17 |
 | Company seed list | **Both.** Ship a curated list (Indian startups, funded companies, YC) as the default, and let the user add any company by name and have its board discovered. | 2026-08-17 |
 | Dev and PM: one list or two lanes | **One ranked list**, mixing both role families. The fit score is the same formula across families, so ranking them together is honest. This is what the demo already shows. Closes PLAN v1.0 §8. | 2026-08-17 |
 | What "global" means | **Remote, with relocation as its own separate chip.** Global means any company anywhere hiring remote from India. A distinct "open to relocation" chip adds onsite-abroad roles. Closes PLAN v1.0 §8. | 2026-08-17 |

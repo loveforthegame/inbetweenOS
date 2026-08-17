@@ -142,11 +142,20 @@ A fresh session should not have to rediscover these. Every one cost real time.
 
 ## 6. Open items
 
+Scope as Abhinav set it on 2026-08-17, after round 3. **Three things are left: Alfred, a
+new demo video, and testing the two sources that are off by default.** Everything else
+below is either a one-file chore or a note.
+
+### The remaining work, in his order
+1. **Alfred.** Specified in full in `ALFRED_spec.md`, not started. Seven phases, A1 to A7.
+2. **A new demo video.** The current one is off brand, see below. Not a priority yet.
+3. **Gmail alerts and the YC feed, tested.** Both are off by default and neither has been
+   exercised end to end. Deliberately not now.
+
 ### Waiting on Abhinav
 - **The domains read from his CV.** `fintech` and `healthtech` are honest reads, from real
   lines about payments work and pharma clients, but they are one-off projects rather than
   domains he works in. The "Worked in" field on Profile is the control. His edit, not ours.
-- **The next round of fixes.** Ask before starting anything else.
 
 ### Known, not fixed
 - **The welcome video is off brand.** It still shows the old product name, an em dash,
@@ -164,15 +173,25 @@ A fresh session should not have to rediscover these. Every one cost real time.
 - **Indeed locations print raw**, for example `MH, IN`. Correct, just not how a person
   writes it.
 
+### Not tested end to end
+- **Gmail job alerts.** Off by default. Needs `INBETWEEN_GMAIL_USER` and
+  `INBETWEEN_GMAIL_APP_PASSWORD`, and has never been run against a real inbox.
+- **The funded-company and YC feed.** Off by default. It re-queries the seed companies
+  marked `is_startup` rather than reading a feed, so switching it on adds no new boards
+  today. Worth either wiring a real feed or renaming the toggle to what it does.
+
+Both are deferred by Abhinav, 2026-08-17. Neither is on a path any other feature depends on.
+
 ### Environment, not defects
 - Naukri answers a captcha demand and Glassdoor a 403 from this machine, so aggregator
-  coverage is one board of three. The app now reports this in amber instead of green.
-- A queue of 3 out of 4,483 is what six strict chips produce. Widen a chip and it widens.
+  coverage is two boards of four. The app reports this in amber instead of green.
+- The query plan is capped at 10 pairs of phrase and city. A wider hunt says how many
+  searches it skipped rather than looking finished.
 
 ### Decisions still open, from `OPEN_DECISIONS.md`
-- Thumbs up and down on AI written content. Deferred twice. Adds a data field.
 - `fpdf2` is LGPL 3.0. Fine as a library, only matters if a single bundled binary ships.
-- Alfred (v1.1) is specified and not started. Everything it needs exists.
+- That is the only one left. Thumbs up and down on AI written content was **cut from scope**
+  on 2026-08-17, not deferred again.
 
 ## 7. Kickoff prompt for a fresh chat
 
@@ -182,12 +201,12 @@ Paste this:
 > `C:\Users\ue\Desktop\JOB seeker OS`. Read `BUILD_LOG.md` first, then `CLAUDE.md`. Do
 > not re-plan or re-QA anything already recorded there.
 >
-> State: v1 is built and works end to end. Round 1 QA found 2 blockers, 8 high and 8
-> medium defects and all of them are fixed and tested, at commit `3b374fb` on `main`,
-> pushed to `github.com/loveforthegame/inbetweenOS`. 281 tests pass. `QA_ROUND1_findings.md`
-> and `QA_ROUND2_findings.md` are the record of what was wrong and how each fix was
-> verified. Section 5 of `BUILD_LOG.md` lists the traps this codebase has already hit,
-> do not rediscover them.
+> State: v1 is complete at tag `v1.2.0` on `main`. Three QA rounds are recorded in
+> `QA_ROUND1_findings.md`, `QA_ROUND2_findings.md` and `QA_ROUND3_findings.md`, and every
+> defect any of them found is fixed and covered by a test. 343 tests pass and all four
+> checks are green. On the real CV and the real criteria one hunt returns 4,087 seen and
+> 44 worth reading, at a median fit score of 72. Section 5 of `BUILD_LOG.md` lists the
+> traps this codebase has already hit, do not rediscover them.
 >
 > Rules that matter: every string a user reads is plain and short, no em dashes, and
 > length limits are enforced in code rather than asked for in a prompt. Deterministic
@@ -197,13 +216,11 @@ Paste this:
 > any change, `uv run pytest` plus the three scripts in `checks/` all have to pass, and
 > non-trivial logic leaves one runnable check behind.
 >
-> I have a few more fixes I want to make. Ask me what they are, then plan before you
-> code and wait for me to approve the plan. When we are done, run a QA pass the way
-> round 1 and round 2 were run: drive the real app in Chrome from an empty database with
-> my CV in `CV/` and my criteria (remote Product Manager, Pune or Bangalore, 25 LPA or
-> more, startup or MNC, up to 4 years, nothing posted more than 5 days ago), check every
-> claim against the API or the database rather than by eye, and write the findings to
-> `QA_ROUND3_findings.md`.
+> What is left, in order: Alfred, which is fully specified in `ALFRED_spec.md` and not
+> started; a new demo video, because the current one is off brand; and end to end testing
+> of Gmail alerts and the YC feed, both off by default. Thumbs up and down on AI written
+> content is cut, not deferred, so do not raise it. Tell me which one you want before
+> starting, plan it, show me the plan, and wait for approval.
 >
 > To run it: `python -m app`, then open `http://127.0.0.1:8765`. Data lives in
 > `~/.inbetween`, delete that folder for a true first run. My CV is in `CV/` and is
