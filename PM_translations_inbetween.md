@@ -88,3 +88,12 @@
 - **239 automated checks**, including one per promise, and each safety check was deliberately broken once to confirm it actually catches the thing it claims to catch.
 - **A full walkthrough against the real internet**: fresh install to a populated queue, with every number on screen compared against the number in the database rather than eyeballed.
 - **A swarm of independent reviewers** attacked the finished build, and a second set of reviewers had to disprove each complaint before we acted on it. 37 real problems found and fixed, each now covered by a check so it cannot come back.
+
+## Round 1 QA on the real product (2026-08-17)
+
+- **What was tested** — a real CV, a real set of criteria (remote PM, Pune or Bangalore, 25L+, up to 4 years, posted in the last 5 days), and a real hunt against live job boards, walked screen by screen in a browser like a first-time user.
+- **Silent failure** — when something goes wrong and nothing on screen says so. Two of the three worst problems found were this shape: the CV upload produced an empty box, and the search quietly ignored half the sentence typed into it.
+- **Schema mismatch** — the app asks the model for facts labelled one way, the model sends the same facts labelled another way, and the code throws them all away because the labels do not match. This is what broke the CV upload.
+- **Vacuous full marks** — a job advert that lists no required skills scores full points for skills, because there is nothing to fail against. It is why the least relevant job ranked first.
+- **False negative** — the fact-checker saying "you have not proved this" about something you did prove. Costlier than the opposite, because you never see the achievement it deleted.
+- **Findings live in** `QA_ROUND1_findings.md`, ordered by severity, with what worked well recorded alongside what did not.

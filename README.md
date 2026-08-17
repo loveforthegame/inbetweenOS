@@ -1,3 +1,5 @@
+<img src="web/img/logo.png" alt="inbetween_" width="140">
+
 # inbetween_
 
 A local-first job hunt operating system.
