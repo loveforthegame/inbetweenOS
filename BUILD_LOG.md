@@ -89,7 +89,7 @@ That order matters and this file used to have it backwards. Reading a CV is a Cl
 so the step that connects Claude has to come before the step that uploads the CV. See the
 comment on `obKB` in `web/js/screens/onboarding.js`.
 
-`demo_scrapbook.html` is the visual spec and is never served. `demo_v0.html` is frozen
+The shipped frontend in `web/` is the visual reference (`demo_scrapbook.html` was removed on 2026-12-29). `demo_v0.html` is frozen
 history and is never edited.
 
 ## 4. Read these, in this order

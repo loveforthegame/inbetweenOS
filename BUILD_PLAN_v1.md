@@ -154,7 +154,6 @@ inbetween/
   run.sh  run.cmd  run.ps1
   pyproject.toml
   BUILD_PLAN_v1.md  BORROWED.md  OPEN_DECISIONS.md  ALFRED_spec.md
-  demo_scrapbook.html          frozen reference. never edited, never served.
   app/
     main.py  config.py  schemas.py
     api/          one module per screen
@@ -174,7 +173,7 @@ inbetween/
   tests/
 ```
 
-`demo_scrapbook.html` stays in the repo as the frozen reference for what every screen should look like and do. It is never served and never edited.
+`demo_scrapbook.html` was the frozen reference for v1. It was removed on 2026-12-29; it is still in git history.
 
 ## 6. Data model
 

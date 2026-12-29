@@ -24,7 +24,7 @@ LGPL 3.0. Fine imported as a library, which is what we do. Only carries obligati
 |---|---|---|
 | Embedding model, 130MB | downloaded on first run, not bundled | keeps the install small; needs internet once, which the first hunt needs anyway |
 | Distribution | `uv` plus a release zip, no npm | npm adds a runtime nobody needs for a Python app. Reconsider only if you want npm for discoverability. |
-| Promo video | ships. `promo/out/inbetween-promo.mp4` exists, confirmed on disk. | `promo/node_modules` (463MB) is build tooling and does not ship |
+| Promo video | ships. `web/promo/inbetween-promo.mp4` exists, confirmed on disk. | `promo/node_modules` (463MB) is build tooling and does not ship |
 | Alfred memory surface | v1.1, alongside Alfred | the surface is meaningless before the agent exists |
 
 ---

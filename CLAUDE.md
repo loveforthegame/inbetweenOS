@@ -13,7 +13,7 @@ Section 5 of the build log lists the traps this codebase has already fallen into
 rediscovering any of them is wasted time.
 
 Read before changing behaviour: `BUILD_PLAN_v1.md`, `OPEN_DECISIONS.md`,
-`ALFRED_spec.md`. `demo_scrapbook.html` is the visual spec and is never served.
+`ALFRED_spec.md`. The shipped frontend in `web/` is the visual reference.
 `demo_v0.html` is frozen history and is never edited.
 
 ## Every string a user reads
